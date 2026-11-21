@@ -1,0 +1,709 @@
+{
+ "rules": [
+  {
+   "id": "crash.mod-loading-issue",
+   "severity": "critical",
+   "role": "root",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^-- Mod loading issue for: (?<mod>[A-Za-z0-9_.-]+) --",
+   "context": 40,
+   "extract": {
+    "version": "Mod version: (?<version>\\S+)",
+    "failure": "Failure message: (?<failure>[^\\r\\n]+)",
+    "exception": "Exception message: (?<exception>[^\\r\\n]+)",
+    "issues": "Mod issues URL: (?<issues>\\S+)",
+    "modfile": "Mod file: .*[/\\\\](?<modfile>[^/\\\\\\r\\n]+)"
+   },
+   "groupBy": [
+    "mod",
+    "exception"
+   ],
+   "title": "Mod failed to load: ${mod} ${version}",
+   "explanation": "The game stopped during startup because '${mod}' hit an error: ${exception}",
+   "action": "Check that ${modfile} is the right version for this pack and that its addons match it. Report to ${issues} only after the cause below is understood."
+  },
+  {
+   "id": "load.unbound-registry-value",
+   "severity": "critical",
+   "role": "root",
+   "match": "Trying to access unbound value: ResourceKey\\[(?<registry>[^ \\]]+) / (?<ns>[a-z0-9_.-]+):(?<path>[^\\]]+)\\]",
+   "groupBy": [
+    "registry",
+    "ns",
+    "path"
+   ],
+   "title": "Registry entry ${ns}:${path} was used but never registered",
+   "explanation": "Something asked for the ${registry} '${ns}:${path}' before it existed. Usually a version mismatch: a mod (or an addon of '${ns}') expects content that the installed version of '${ns}' does not provide, or the entry failed to register earlier.",
+   "action": "Compare the versions of '${ns}' and every addon that depends on it with the pack list; reinstall the pack version. Look for an earlier ERROR about '${ns}' in latest.log."
+  },
+  {
+   "id": "load.missing-dependency",
+   "severity": "critical",
+   "role": "root",
+   "match": "Mod ID: '(?<dep>[^']+)', Requested by: '(?<by>[^']+)', Expected range: '(?<range>[^']*)', Actual version: '(?<actual>[^']*)'",
+   "groupBy": [
+    "dep",
+    "by"
+   ],
+   "title": "Missing or wrong version of ${dep} (needed by ${by})",
+   "explanation": "'${by}' needs '${dep}' in version range ${range}, but found: ${actual}.",
+   "action": "Install or update '${dep}' to a version inside ${range}, or remove '${by}'."
+  },
+  {
+   "id": "java.out-of-memory",
+   "severity": "critical",
+   "role": "root",
+   "match": "java\\.lang\\.OutOfMemoryError(: (?<detail>[^\\r\\n]*))?",
+   "title": "Out of memory",
+   "explanation": "Java ran out of memory (${detail}).",
+   "action": "Raise the allocated RAM (client launcher or server start flags) and check for a mod that leaks. On a server this is a hosting-panel memory setting."
+  },
+  {
+   "id": "java.unsupported-class-version",
+   "severity": "critical",
+   "role": "root",
+   "match": "UnsupportedClassVersionError.*class file version (?<ver>[0-9.]+)",
+   "title": "A mod needs a newer Java (class file version ${ver})",
+   "explanation": "A jar was built for a newer Java than the one running. Class file version 65 is Java 21; 69 is Java 25.",
+   "action": "Run the game/server with a Java at least that new, or use a build of the mod for your Java."
+  },
+  {
+   "id": "jar.corrupt",
+   "severity": "error",
+   "role": "root",
+   "match": "(?<what>zip END header not found|Invalid or corrupt jarfile|ZipException: (?:invalid|error in opening zip))",
+   "title": "A jar file is corrupt",
+   "explanation": "Java could not open a jar: ${what}.",
+   "action": "Re-download the mods folder or the jar named near this line; do not hand-copy mods while the game is running."
+  },
+  {
+   "id": "fallout.rendering-overlay",
+   "severity": "info",
+   "role": "fallout",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^Description: Rendering overlay",
+   "title": "Crash while drawing the loading screen",
+   "explanation": "This crash happened while the loading overlay was drawn. That is only where the game noticed a failure; the real error is earlier.",
+   "action": "Find the paired '-fml' crash report from the same minute, or the first ERROR in latest.log."
+  },
+  {
+   "id": "fallout.sodium-config-missing",
+   "severity": "info",
+   "role": "fallout",
+   "match": "Sodium's config could not be found; the game is in a broken state",
+   "title": "Sodium message is a decoy",
+   "explanation": "Sodium only reports that another mod broke the game earlier. Do not report this to Sodium.",
+   "action": "Fix the earlier error (see the paired '-fml' report or the first ERROR in latest.log)."
+  },
+  {
+   "id": "fallout.broken-mod-state",
+   "severity": "info",
+   "role": "fallout",
+   "match": "Cowardly refusing to send event (?<event>\\S+) to a broken mod state",
+   "groupBy": [],
+   "title": "Events refused after a failed mod load",
+   "explanation": "After a mod failed to load, FML stops sending events. These lines are consequences, not causes.",
+   "action": "Ignore these; fix the first error above them."
+  },
+  {
+   "id": "fallout.registry-rollback",
+   "severity": "info",
+   "role": "fallout",
+   "match": "Rolling back to VANILLA state",
+   "title": "Registry rolled back to vanilla",
+   "explanation": "Cleanup after a failed registry load; a consequence, not a cause.",
+   "action": "Fix the first registry/mod load error before this line."
+  },
+  {
+   "id": "noise.sable-report-notice",
+   "severity": "info",
+   "role": "noise",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^Please make sure this issue is not caused by Sable",
+   "title": "Sable notice"
+  },
+  {
+   "id": "noise.legacy-server-ping",
+   "severity": "info",
+   "role": "noise",
+   "match": "Received an invalid packet ID: 254",
+   "title": "Old-style server list ping or scanner",
+   "explanation": "Packet 254 (0xFE) is the legacy server list ping. Harmless."
+  },
+  {
+   "id": "noise.unknown-disconnect-packet",
+   "severity": "info",
+   "role": "noise",
+   "match": "Sending unknown packet 'clientbound/minecraft:disconnect'",
+   "title": "Disconnect packet in the wrong phase"
+  },
+  {
+   "id": "mixin.apply-failed",
+   "severity": "error",
+   "role": "info",
+   "match": "Mixin apply for mod (?<mod>\\S+) failed (?<config>[^:\\s]+):(?<mixin>\\S+) from mod (?<src>\\S+) -> (?<target>\\S+): (?<ex>\\S+)",
+   "groupBy": [
+    "config",
+    "mixin"
+   ],
+   "title": "Mixin failed to apply: ${mixin} (mod ${mod})",
+   "explanation": "Mod '${mod}' tried to patch ${target} and failed (${ex}). The mod's feature is probably broken, and it often means '${mod}' does not match the installed game or a library version.",
+   "action": "Update or replace '${mod}' (or the mod it patches). Report to its author with this line."
+  },
+  {
+   "id": "net.decode-failed-packet",
+   "severity": "error",
+   "role": "info",
+   "match": "Failed to decode packet '(?<dir>clientbound|serverbound)/minecraft:(?<pkt>[a-z_]+)'",
+   "context": 30,
+   "extract": {
+    "mod": "handler\\$[^$\\r\\n]*\\$(?<mod>[a-z0-9_]+)\\$"
+   },
+   "groupBy": [
+    "dir",
+    "pkt",
+    "mod"
+   ],
+   "title": "Packet ${pkt} could not be decoded (${dir})",
+   "explanation": "A ${dir} '${pkt}' packet was malformed. A mod that rewrites packets (mixin handler from '${mod}') is the usual cause; this disconnects the client.",
+   "action": "Check '${mod}' and any other mod touching ${pkt} packets for a version mismatch; with Replay Mod, see net.socket-address-cast."
+  },
+  {
+   "id": "net.socket-address-cast",
+   "severity": "error",
+   "role": "info",
+   "match": "EmbeddedSocketAddress cannot be cast to class java\\.net\\.InetSocketAddress",
+   "title": "Sable UDP packet fails in an embedded connection",
+   "explanation": "Seen in your logs when a Replay Mod session was running together with Sable. Sable's UDP activation packet assumes a real network address and a replay connection has none.",
+   "action": "Do not record or play Replay Mod sessions with Sable installed, or report it to the Sable authors."
+  },
+  {
+   "id": "loot.invalid-resource-location",
+   "severity": "warn",
+   "role": "info",
+   "match": "Couldn't parse element ResourceKey\\[minecraft:root / minecraft:loot_table\\]:(?<ns>[^:]+):\\S+ - Not a valid resource location: (?<bad>\\S+)",
+   "groupBy": [
+    "ns"
+   ],
+   "title": "Loot tables with invalid names in '${ns}'",
+   "explanation": "Mod/datapack '${ns}' has loot tables whose names contain characters that are not allowed (for example the capital letters in '${bad}'). Those drops will not work.",
+   "action": "Update '${ns}' or report it to its author. Harmless for crashes."
+  },
+  {
+   "id": "world.cant-keep-up",
+   "severity": "warn",
+   "role": "info",
+   "match": "Can't keep up! Is the server overloaded\\? Running (?<ms>\\d+)ms or (?<ticks>\\d+) ticks behind",
+   "groupBy": [],
+   "title": "Server is lagging (\"Can't keep up\")",
+   "explanation": "Ticks took longer than 50 ms. Example: ${ms} ms behind. Lag can make players time out and look like client crashes.",
+   "action": "Use /spark profiler to find the slow mod or chunk. Timeouts near these lines are probably lag, not a client crash."
+  },
+  {
+   "id": "net.timed-out",
+   "severity": "info",
+   "role": "info",
+   "match": "lost connection: Timed out",
+   "groupBy": [],
+   "title": "Players timed out",
+   "explanation": "A client stopped answering. That can be a client crash, a bad connection, or a server stall. Ambiguous on its own.",
+   "action": "Check for 'Can't keep up' around the same time."
+  },
+  {
+   "id": "cfg.place-player-failed",
+   "severity": "error",
+   "role": "info",
+   "match": "Couldn't place player in world",
+   "groupBy": [],
+   "title": "Player could not be placed in the world",
+   "explanation": "The server failed to put a joining player into the world; the player sees 'Invalid player data' and is kicked. Usually bad saved player data or a mod failing in the join event.",
+   "action": "Look at the exception after this line, then at that player's .dat file in playerdata/ (move it away, do not delete)."
+  },
+  {
+   "id": "java.class-cast",
+   "severity": "warn",
+   "role": "info",
+   "match": "ClassCastException: class (?<from>\\S+) cannot be cast to class (?<to>\\S+)",
+   "context": 0,
+   "groupBy": [
+    "from",
+    "to"
+   ],
+   "title": "Class cast error: ${from} to ${to}",
+   "explanation": "Two mods or a mod and the game disagree about a type; typical of two versions of a library or a mod patching another mod.",
+   "action": "Find which mod owns ${from}; update it and the mods that interact with it."
+  },
+  {
+   "id": "crash.block-entity-section",
+   "severity": "error",
+   "role": "root",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^-- Block entity being (?<phase>rendered|ticked) --",
+   "context": 20,
+   "extract": {
+    "type": "Name: (?<type>[^\\r\\n]+)",
+    "pos": "Block location: (?<pos>[^\\r\\n]+)"
+   },
+   "title": "Crash while a block entity was ${phase}",
+   "explanation": "The crash happened while a block entity (${type}) at ${pos} was ${phase}. The block entity or the mod that adds it is the likely cause.",
+   "action": "Find that block entity in the world (/tp near ${pos}), remove or replace it, and check its mod for updates. On a server, record the chunk for the suspects list."
+  },
+  {
+   "id": "crash.entity-section",
+   "severity": "error",
+   "role": "root",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^-- Entity being (?<phase>rendered|ticked) --",
+   "context": 20,
+   "extract": {
+    "type": "Entity Type: (?<type>[^\\r\\n]+)",
+    "pos": "Entity's Exact location: (?<pos>[^\\r\\n]+)"
+   },
+   "title": "Crash while an entity was ${phase}",
+   "explanation": "The crash happened while entity ${type} at ${pos} was ${phase}.",
+   "action": "Find and remove that entity (/kill with a selector near ${pos}) and check the mod that adds it."
+  },
+  {
+   "id": "crash.summary",
+   "generic": true,
+   "severity": "warn",
+   "role": "info",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^Description: (?<what>[^\\r\\n]+)",
+   "context": 3,
+   "extract": {
+    "exception": "\\n\\s*(?<exception>[A-Za-z_$][\\w$.]*(?:Exception|Error|Throwable)(?::[^\\n]{0,200})?)"
+   },
+   "title": "Crash: ${what}",
+   "explanation": "Minecraft's own one-line summary of the crash: \"${what}\". The exception behind it: ${exception}.",
+   "action": "Look at the other findings for the cause; this line says what failed, not always why."
+  },
+  {
+   "id": "crash.manual-debug",
+   "severity": "info",
+   "role": "info",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^Description: Manually triggered debug crash",
+   "title": "Deliberate crash (F3 + C held)",
+   "explanation": "The player held F3 + C for about 10 seconds, which crashes the game on purpose. This is not a bug in the pack.",
+   "action": "Nothing to fix. If the player did not mean to do it, tell them about F3 + C."
+  },
+  {
+   "id": "crash.thread",
+   "generic": true,
+   "severity": "info",
+   "role": "info",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^-- Head --",
+   "context": 3,
+   "extract": {
+    "thread": "Thread: ([^\\n]+)"
+   },
+   "title": "Crashed on the ${thread}",
+   "explanation": "The crash happened on the ${thread}. \"Render thread\" is the client's game and drawing loop; \"Server thread\" is world logic (the dedicated or singleplayer server); other names are usually a mod's own worker thread.",
+   "action": ""
+  },
+  {
+   "id": "server.watchdog-thread-mod",
+   "severity": "error",
+   "role": "root",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^\"Server thread\"[^\\n]*\\n(?:\\t(?:at (?!TRANSFORMER/(?!(?:minecraft|neoforge)@))|-  )[^\\n]*\\n){0,80}?\\tat TRANSFORMER/(?!(?:minecraft|neoforge)@)(?<mod>[a-z][a-z0-9_]{1,63})@(?<version>[^/\\s]+)/(?<frame>[A-Za-z0-9_$.]{1,200})",
+   "title": "The frozen server was running mod ${mod}",
+   "explanation": "In the crash report's thread dump, the server thread was inside '${mod}' ${version} (${frame}) when the watchdog stopped it. That mod is the most likely reason the tick never finished.",
+   "action": "Check '${mod}' for updates or known lag issues; if it is a machine or block, find and remove the one that loops (spark profiler helps)."
+  },
+  {
+   "id": "server.watchdog-idle",
+   "severity": "warn",
+   "role": "root",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^\"Server thread\"[^\\n]*\\n(?:\\t[^\\n]*\\n){0,12}?\\tat TRANSFORMER/minecraft@[^/\\s]+/net\\.minecraft\\.server\\.MinecraftServer\\.waitUntilNextTick",
+   "title": "The server was idle when the watchdog fired: the whole process was paused",
+   "explanation": "The thread dump shows the server thread waiting for its next tick, not stuck in a tick. So no mod or chunk was slow: the whole Java process was paused from outside (an overloaded host, swapping to disk, a paused VM or container, or a debugger).",
+   "action": "Check the host: CPU steal, RAM and swap use, and whether the provider paused or migrated the server at that time. Giving the server less memory than the machine has free avoids swapping."
+  },
+  {
+   "id": "crash.stack-mod",
+   "severity": "error",
+   "role": "root",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^Description: [^\\n]*\\n\\s*\\n[^\\n]*\\n(?:(?:\\s+at (?!TRANSFORMER/(?!minecraft@|neoforge@))|Caused by: |\\s+\\.\\.\\. )[^\\n]*\\n){0,80}?\\s+at TRANSFORMER/(?!(?:minecraft|neoforge)@)(?<mod>[a-z][a-z0-9_]{1,63})@(?<version>[^/\\s]+)/(?<frame>[A-Za-z0-9_$.]{1,200})",
+   "title": "Stack trace points to mod ${mod}",
+   "explanation": "The first mod code in the crash's stack trace belongs to '${mod}' ${version} (${frame}). The mod at the top of a stack trace is very often the one that crashed, though it can also be a library or a mod that was only passing data along.",
+   "action": "Check '${mod}' for an update or a known issue with this crash; if it is a library, look at the next mod in the stack trace."
+  },
+  {
+   "id": "crash.top-frame-mixin",
+   "severity": "info",
+   "role": "info",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^Description: [^\\n]*\\n\\s*\\n[^\\n]*\\n\\s+at [^\\n]*\\{[^}\\n]*?from mod (?<mod>[a-z][a-z0-9_]{1,63})",
+   "title": "Mod ${mod} changes the code that crashed",
+   "explanation": "The method at the very top of the stack trace was changed by '${mod}' (a mixin). That makes '${mod}' a possible cause even though the code belongs to Minecraft.",
+   "action": "If the other findings do not explain the crash, try the game without '${mod}' or check it for updates."
+  },
+  {
+   "id": "crash.system-summary",
+   "generic": true,
+   "severity": "info",
+   "role": "info",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^-- System Details --",
+   "context": 60,
+   "extract": {
+    "os": "Operating System: ([^\\n]+)",
+    "java": "Java Version: ([^\\n]+)",
+    "mem": "Memory: [^\\n]*up to \\d+ bytes \\((\\d+ MiB)\\)",
+    "gpu": "Graphics card #0 name: ([^\\n]+)",
+    "gl": "Backend API: ([^\\n]+)",
+    "launcher": "Launcher name: ([^\\n]+)"
+   },
+   "title": "System of the crashed game",
+   "explanation": "OS: ${os}. Java: ${java}. Max memory: ${mem}. GPU: ${gpu} (${gl}). Launcher: ${launcher}.",
+   "action": ""
+  },
+  {
+   "id": "java.low-max-memory",
+   "severity": "warn",
+   "role": "info",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^\\s*Memory: \\d+ bytes \\(\\d+ MiB\\) / \\d+ bytes \\(\\d+ MiB\\) up to \\d+ bytes \\((?<max>\\d{1,3}|[1-3]\\d{3}|40[0-8]\\d|409[0-5]) MiB\\)",
+   "title": "Only ${max} MiB of memory allowed",
+   "explanation": "The game was started with a maximum of ${max} MiB of memory (-Xmx). That is less than 4 GB, which is too little for a large modpack and leads to lag spikes and OutOfMemoryError crashes.",
+   "action": "Raise the memory in the launcher to what the modpack recommends (often 6-8 GB)."
+  },
+  {
+   "id": "crash.during-reload",
+   "severity": "error",
+   "role": "root",
+   "scope": "text",
+   "applies": [
+    "crash-report"
+   ],
+   "match": "^-- Last reload --\\n(?:[^\\n]*\\n){1,4}\\s*Finished: No",
+   "context": 6,
+   "extract": {
+    "reason": "Reload reason: ([^\\n]+)",
+    "packs": "Packs: ([^\\n]+)"
+   },
+   "title": "Crash while loading resources (${reason})",
+   "explanation": "The game crashed during a resource reload (${reason}) that never finished. A resource pack, or a mod's textures, models or sounds, is the likely cause. Loaded packs: ${packs}.",
+   "action": "Remove extra resource packs and try again; if it still crashes, look for the first error in the log during loading."
+  },
+  {
+   "id": "world.chunk-save-failed",
+   "severity": "error",
+   "role": "info",
+   "match": "Failed to (save|store) chunk (?<cx>-?\\d+),\\s*(?<cz>-?\\d+)",
+   "groupBy": [
+    "cx",
+    "cz"
+   ],
+   "title": "Chunk ${cx},${cz} failed to save",
+   "explanation": "The server could not write chunk ${cx},${cz}. Data in it may be lost or rolled back on restart.",
+   "action": "Check disk space and the exception under this line; add the chunk to the suspects list review."
+  },
+  {
+   "id": "load.mod-requires-version",
+   "severity": "critical",
+   "role": "root",
+   "match": "Failure message: Mod (?<mod>\\S+) requires (?<dep>\\S+)(?: (?<ver>\\S+) or above)?",
+   "groupBy": [
+    "mod",
+    "dep",
+    "ver"
+   ],
+   "title": "Mod ${mod} needs ${dep} ${ver} or newer",
+   "explanation": "The mod '${mod}' refuses to load because it needs '${dep}' ${ver} or above and the installed one is older (or missing). The log line right after usually says 'Currently, ${dep} is ...'.",
+   "action": "Update '${dep}' (for neoforge: the server/launcher's NeoForge version) to ${ver} or newer, or install a version of '${mod}' that matches what you run."
+  },
+  {
+   "id": "load.bad-resource-location",
+   "severity": "error",
+   "role": "root",
+   "match": "Non \\[a-z0-9/\\._-\\] character in path of location: (?<loc>\\S+)",
+   "groupBy": [
+    "loc"
+   ],
+   "title": "Invalid resource name: ${loc}",
+   "explanation": "A mod built a resource name that contains a character Minecraft does not allow ('${loc}'). Seen when a mod doubles the namespace (like quark:quark:thing) or when Java runs with a Turkish-style locale that turns an uppercase I into a dotless i.",
+   "action": "Update or reconfigure the mod that owns the name (the namespace before the first colon). If the name has an uppercase I in it, start Java with -Duser.language=en -Duser.country=US."
+  },
+  {
+   "id": "mixin.transformer-error",
+   "severity": "critical",
+   "role": "root",
+   "match": "MixinTransformerError: An unexpected critical error was encountered",
+   "title": "A mixin failed while the game was loading",
+   "explanation": "One mod's mixin could not be applied to Minecraft or another mod. The game cannot continue. The specific reason is in the 'Caused by' line or in a line saying 'Critical injection failure' / 'InvalidAccessorException' near it.",
+   "action": "Read the next findings (mixin.critical-injection, mixin.invalid-accessor, mixin.invalid-injection). Update or remove the mod named there; two mods patching the same code or a mod built for another Minecraft/mod version are the usual causes."
+  },
+  {
+   "id": "mixin.critical-injection",
+   "severity": "critical",
+   "role": "root",
+   "match": "Critical injection failure[^\\r\\n]*?(?<cfg>[A-Za-z0-9_.-]+\\.json):(?<mixin>[A-Za-z0-9_$.]+) from mod (?<mod>[A-Za-z0-9_.-]+)",
+   "title": "Mixin ${mixin} from mod ${mod} failed",
+   "explanation": "A mixin from mod '${mod}' (${cfg}) could not inject into its target. That usually means '${mod}' was built for a different version of Minecraft, or of the mod it patches.",
+   "action": "Update '${mod}' and the mods it patches to matching versions, or remove it. Check its issue tracker for your Minecraft/NeoForge version. (Written from one real report; the exact line format still needs checking against more.)",
+   "groupBy": [
+    "mod",
+    "mixin"
+   ]
+  },
+  {
+   "id": "mixin.invalid-accessor",
+   "severity": "error",
+   "role": "info",
+   "match": "InvalidAccessorException: (?<msg>No candidates were found matching[^\\r\\n]{0,160})",
+   "groupBy": [
+    "msg"
+   ],
+   "title": "A mixin accessor found nothing to attach to",
+   "explanation": "A mod's accessor mixin looks for a field or method that does not exist in the version you run: ${msg}",
+   "action": "The mod was built for another version of the game or of the mod it targets. Update it, or remove it. The mixin config named in the surrounding lines tells you which mod."
+  },
+  {
+   "id": "mixin.invalid-injection",
+   "severity": "error",
+   "role": "info",
+   "match": "InvalidInjectionException: (?<msg>[^\\r\\n]{0,160})",
+   "groupBy": [
+    "msg"
+   ],
+   "title": "A mixin injection is invalid",
+   "explanation": "A mixin tried to inject at a place that no longer exists or that another mod already changed: ${msg}",
+   "action": "Two mods may be patching the same code. Remove one of the mods named in the surrounding lines, or update both."
+  },
+  {
+   "id": "registry.frozen",
+   "severity": "critical",
+   "role": "root",
+   "match": "IllegalStateException: Registry is already frozen",
+   "context": 40,
+   "extract": {
+    "mod": "at TRANSFORMER/(?!minecraft@|neoforge@|fml_loader@)(?<mod>[a-z0-9_]+)@"
+   },
+   "title": "A mod registered something too late (registry frozen)",
+   "explanation": "A mod tried to add a block, item or fluid after the game had locked its registries. The first non-Minecraft stack line is ${mod}.",
+   "action": "Update '${mod}' (a newer version usually fixes it) or remove it. This is a bug in that mod's code, not a configuration problem."
+  },
+  {
+   "id": "registry.failed-to-load",
+   "severity": "critical",
+   "role": "root",
+   "match": "IllegalStateException: Failed to load registries due to above errors",
+   "title": "Registries failed to load",
+   "explanation": "The game stopped because some data-driven registry entries (worldgen, loot, damage types ...) were invalid. This line is only the summary.",
+   "action": "Search the log above this line for 'Registry loading errors:' and read each entry: it names the broken element and the missing mod or key behind it."
+  },
+  {
+   "id": "registry.synchronize-failed",
+   "severity": "error",
+   "role": "info",
+   "match": "(?<reason>Failed to synchronize registry data from server|Fatally missing registry entries|registries with unknown keys|Incomplete set of tags received from server)",
+   "groupBy": [
+    "reason"
+   ],
+   "title": "Client and server registries do not match",
+   "explanation": "The client was disconnected while joining ('${reason}'). The server and the player do not have the same mods, or not the same versions.",
+   "action": "Compare the player's mod list and versions with the server's (the modpack version first). Players who changed or added mods are the usual cause."
+  },
+  {
+   "id": "net.mismatched-mods",
+   "severity": "error",
+   "role": "info",
+   "match": "(?<reason>Connection closed - mismatched mod channel list|Mod Rejections)",
+   "groupBy": [
+    "reason"
+   ],
+   "title": "Client and server mod lists do not match",
+   "explanation": "NeoForge refused the connection: '${reason}'. One side has a mod the other does not accept, or a different version.",
+   "action": "Make the player use exactly the server's modpack version. If only one mod is named, update or remove that one."
+  },
+  {
+   "id": "java.version-mismatch-method",
+   "severity": "error",
+   "role": "root",
+   "match": "java\\.lang\\.(?<kind>NoSuchMethodError|NoSuchFieldError|IncompatibleClassChangeError)(?:: (?<detail>[^\\r\\n]{0,200}))?",
+   "groupBy": [
+    "kind",
+    "detail"
+   ],
+   "title": "A mod uses code that does not exist in the installed versions (${kind})",
+   "explanation": "${kind}: ${detail}. A mod was built against a different version of Minecraft or of another mod than the one installed.",
+   "action": "Find the mod in the stack trace just below, then update it and the mod it calls so their versions match."
+  },
+  {
+   "id": "java.class-not-found",
+   "severity": "error",
+   "role": "info",
+   "match": "^(?!.*Error loading class: ).*java\\.lang\\.(?:NoClassDefFoundError|ClassNotFoundException): (?!Could not initialize class)(?<cls>[A-Za-z0-9_.$/]+)",
+   "groupBy": [
+    "cls"
+   ],
+   "title": "Missing class ${cls}",
+   "explanation": "The game looked for ${cls} and it is not there. A mod it depends on is missing or the wrong version, or a client-only mod is installed on the server. (Some mods probe for optional mods and log this as a harmless warning; it only matters if the game or server actually failed.)",
+   "action": "Install the missing dependency (the package name often shows the mod), or remove the mod that needs it. On a server, check for client-only mods."
+  },
+  {
+   "id": "java.class-init-failed",
+   "severity": "error",
+   "role": "fallout",
+   "match": "Could not initialize class (?<cls>[A-Za-z0-9_.$]+)",
+   "groupBy": [
+    "cls"
+   ],
+   "title": "Class ${cls} failed to initialise earlier",
+   "explanation": "${cls} could not start because an earlier error already broke it. This line is a follow-on.",
+   "action": "Look for the first error before this line (often a NoSuchMethodError or a missing dependency). Fix that one."
+  },
+  {
+   "id": "java.module-resolution",
+   "severity": "critical",
+   "role": "root",
+   "match": "ResolutionException: Modules (?<a>\\S+) and (?<b>\\S+) export package (?<pkg>\\S+) to module",
+   "title": "Two mods contain the same code (${pkg})",
+   "explanation": "The mods '${a}' and '${b}' both ship the package ${pkg}, so Java refuses to start.",
+   "action": "Remove one of the two mods (or the duplicate copy of the same mod in the mods folder)."
+  },
+  {
+   "id": "java.stack-overflow",
+   "severity": "error",
+   "role": "root",
+   "match": "java\\.lang\\.StackOverflowError",
+   "title": "Stack overflow (endless recursion)",
+   "explanation": "Something called itself until the game ran out of stack space.",
+   "action": "Read the repeating lines of the stack trace: the mods named there are involved. Update them, or remove the last mod you added."
+  },
+  {
+   "id": "registry.object-not-present",
+   "severity": "error",
+   "role": "root",
+   "match": "NullPointerException: Registry Object not present: (?<id>\\S+)",
+   "groupBy": [
+    "id"
+   ],
+   "title": "Registry object ${id} is missing",
+   "explanation": "Code asked for ${id} and it was never registered. Usually a mod is installed on the client but not on the server, or the other way round.",
+   "action": "Make client and server use the same mods; remove the mod named in '${id}' from the side that lacks it."
+  },
+  {
+   "id": "event.entry-id-mismatch",
+   "severity": "error",
+   "role": "root",
+   "match": "One of more entry values did not copy to the correct id",
+   "title": "Registry entries got the wrong ids",
+   "explanation": "Registry entries did not receive the ids they were supposed to. This is a summary; the cause is an earlier error.",
+   "action": "Find the first 'Exception caught during firing event' in the log and fix that."
+  },
+  {
+   "id": "world.chunk-wrong-location",
+   "severity": "warn",
+   "role": "info",
+   "match": "Chunk file at \\[?(?<cx>-?\\d+),\\s*(?<cz>-?\\d+)\\]? is in the wrong location",
+   "groupBy": [
+    "cx",
+    "cz"
+   ],
+   "title": "Chunk file in the wrong place (${cx}, ${cz})",
+   "explanation": "The world's region files hold chunk data for chunk ${cx}, ${cz} in the wrong slot. The server relocates it, which hints at corrupted or copied region files.",
+   "action": "If this repeats or the players crash near ${cx}, ${cz}, restore that region file from a backup. See also repeated chunk-save errors."
+  },
+  {
+   "id": "server.watchdog",
+   "severity": "critical",
+   "role": "root",
+   "match": "(?i)single server tick took [0-9.]+ seconds \\(should be max",
+   "title": "Server froze and the watchdog stopped it",
+   "explanation": "One server tick took longer than max-tick-time (server.properties), so the watchdog crashed the server on purpose. Something blocked the main thread: a heavy mod, an endless loop, a broken chunk or slow disk, or the whole process was paused by the host. (The number of seconds Minecraft prints in this message is wrong, so it is not shown here.)",
+   "action": "Look at the other findings: the server thread's stack in the crash report's thread dump shows what was running. Next time it lags, run /spark profiler."
+  },
+  {
+   "id": "server.tick-loop-exception",
+   "severity": "critical",
+   "role": "root",
+   "match": "Description: (?<what>Exception in server tick loop|Exception ticking world|Ticking entity|Ticking block entity)",
+   "groupBy": [
+    "what"
+   ],
+   "title": "Server crashed: ${what}",
+   "explanation": "The server crashed while ticking the world (${what}). The crash report names the entity, block entity or world involved right below.",
+   "action": "See the 'Entity being ticked' / 'Block entity being ticked' sections in the same report: remove or repair that object (/kill, /setblock)."
+  },
+  {
+   "id": "start.port-in-use",
+   "severity": "critical",
+   "role": "root",
+   "match": "FAILED TO BIND TO PORT|Address already in use",
+   "title": "Server port already in use",
+   "explanation": "The server could not open its network port because another program (or a second copy of the server) is using it.",
+   "action": "Stop the other server, or change server-port in server.properties (and the hosting panel's allocation)."
+  },
+  {
+   "id": "start.eula",
+   "severity": "critical",
+   "role": "root",
+   "match": "You need to agree to the EULA in order to run the server",
+   "title": "EULA not accepted",
+   "explanation": "The server stops at start until eula.txt says eula=true.",
+   "action": "Open eula.txt and set eula=true (only if you accept the Minecraft EULA)."
+  },
+  {
+   "id": "java.heap-reserve",
+   "severity": "critical",
+   "role": "root",
+   "match": "Could not reserve enough space for object heap|Invalid maximum heap size|Error occurred during initialization of VM",
+   "title": "Java could not start with the requested memory",
+   "explanation": "Java could not set aside the amount of RAM it was told to use (or the flag is invalid).",
+   "action": "Lower -Xmx / the memory setting to what the machine or hosting plan really has free; use a 64-bit Java."
+  },
+  {
+   "id": "noise.mixin-error-loading-class",
+   "severity": "info",
+   "role": "noise",
+   "match": "\\[mixin/\\]: Error loading class: \\S+ \\(java\\.lang\\.ClassNotFoundException"
+  }
+ ]
+}

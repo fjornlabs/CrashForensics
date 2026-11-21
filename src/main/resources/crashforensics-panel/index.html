@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crash Forensics</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="top">
+  <h1>Crash Forensics</h1>
+  <div id="chips"></div>
+  <div class="spacer"></div>
+  <span id="who" class="chip" hidden></span>
+  <button id="theme" title="Switch light / dark">Theme</button>
+  <button id="signout" hidden>Sign out</button>
+</header>
+<div id="shell">
+  <nav id="tabs" role="tablist" hidden>
+    <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab="alerts" aria-selected="false">Alerts <span id="susCount" class="badge"></span></button>
+    <button role="tab" data-tab="events" aria-selected="false">Incidents <span id="incCount" class="badge"></span></button>
+    <button role="tab" data-tab="mods" aria-selected="false">Mods</button>
+    <button role="tab" data-tab="rules" aria-selected="false">Rules</button>
+    <button role="tab" data-tab="fixes" aria-selected="false">Fixes</button>
+    <button role="tab" data-tab="reports" aria-selected="false">Reports</button>
+  </nav>
+  <main>
+    <section id="login" class="card" hidden>
+      <h2>Sign in</h2>
+      <p class="mut">Run <code>/forensics panel</code> in game and click the link it gives you (a personal, long-lasting link).<br>
+      Or paste the shared token from <code>panelToken</code> in <code>crash-forensics/tokens.json</code> (no teleports; what you do is recorded as "staff").</p>
+      <form id="loginform"><input id="token" type="password" autocomplete="off" placeholder="token" required><button class="primary">Open panel</button></form>
+      <p id="loginerr" class="err"></p>
+    </section>
+    <div id="app" hidden>
+      <p id="toast" class="toast" role="status"></p>
+      <p id="noactions" class="banner" hidden>Actions are turned off for this login. Run <code>/forensics panel</code> in game and open your personal link.</p>
+
+      <div id="views">
+        <section id="tab-overview" role="tabpanel">
+          <h2>Overview</h2>
+          <div id="kpis" class="tiles"></div>
+          <div class="grid">
+            <div class="panel"><h3>Server health</h3><div id="health"></div></div>
+            <div class="panel"><h3>TPS (20 is perfect)</h3><div id="chartTps"></div></div>
+            <div class="panel"><h3>Tick time (ms per tick)</h3><div id="chartMspt"></div></div>
+            <div class="panel"><h3>Players online</h3><div id="chartPlayers"></div></div>
+            <div class="panel"><h3>Memory used (MB)</h3><div id="chartMem"></div></div>
+          </div>
+          <div class="grid">
+            <div class="panel"><h3>Incidents per day (last 14 days)</h3><div id="chartDays"></div></div>
+            <div class="panel"><h3>Incidents by type (last 30 days)</h3><div id="chartKinds"></div></div>
+            <div class="panel"><h3>Incidents by status</h3><div id="chartStatus"></div></div>
+            <div class="panel"><h3>Top alerts</h3><div id="topAlerts"></div></div>
+            <div class="panel"><h3>Most affected players (30 days)</h3><div id="topPlayers"></div></div>
+            <div class="panel"><h3>Latest incidents</h3><div id="latest"></div></div>
+          </div>
+        </section>
+
+        <section id="tab-alerts" role="tabpanel" hidden>
+          <h2>Alerts</h2>
+          <p class="mut">Correlation results: places and block entity types that show up in the final moments of several players' sessions, and mods that keep coming up in crashes.</p>
+          <div class="filters"><label>Severity <select id="al-sev"><option value="">all</option><option>critical</option><option>high</option><option>medium</option><option>low</option></select></label></div>
+          <div id="suspects"></div>
+          <h3>Block entity types near final moments</h3>
+          <div id="types"></div>
+        </section>
+
+        <section id="tab-events" role="tabpanel" hidden>
+          <h2>Incidents</h2>
+          <p class="mut">Click an incident to open it: set its status, add notes, ticket links and logs.</p>
+          <div class="filters">
+            <input id="ev-q" class="namebox" placeholder="Search player or id" maxlength="60">
+            <label>Type <select id="ev-cat"><option value="">all</option></select></label>
+            <label>Status <select id="ev-status"><option value="">all</option><option value="new">New</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select></label>
+            <label>Time <select id="ev-range"><option value="86400000">24 hours</option><option value="604800000">7 days</option><option value="2592000000">30 days</option><option value="0" selected>all</option></select></label>
+            <button id="ev-csv">Export CSV</button>
+          </div>
+          <div id="incidents"></div>
+        </section>
+
+        <section id="tab-mods" role="tabpanel" hidden>
+          <h2>Mods</h2>
+          <p class="mut">The mods this server runs, warnings from your mod rules (<code id="modRulesFile">mod-rules.json</code> in the crash-forensics folder). Open an incident to see how that player's mods differ from the server's.</p>
+          <div id="modHits"></div>
+          <div class="filters"><input id="mo-q" class="namebox" placeholder="Search mods" maxlength="60"><span id="modCount" class="mut"></span></div>
+          <div id="modTable"></div>
+        </section>
+
+        <section id="tab-fixes" role="tabpanel" hidden>
+          <h2>Fixes</h2>
+          <p class="mut">Everything staff recorded as "what fixed it" on resolved incidents (saved in <code>fixes.json</code> in the crash-forensics folder). Matching incidents show these fixes, and fixes marked "players told" are sent to players who join after a matching crash. Deleting a fix removes it everywhere.</p>
+          <div class="filters"><input id="fx-q" class="namebox" placeholder="Search fixes" maxlength="60"><span id="fixCount" class="mut"></span></div>
+          <div id="fixForm" class="report" hidden></div>
+          <div id="fixTable"></div>
+        </section>
+
+        <section id="tab-rules" role="tabpanel" hidden>
+          <h2>Detection rules</h2>
+          <p class="mut">The analyzer's rules (built-in plus your own). Add your own rules here (saved in <code id="rulesFile">rules.json</code> in the crash-forensics folder, which you can also edit by hand). Changes apply to the next analysis, no restart needed.</p>
+          <div class="filters">
+            <input id="ru-q" class="namebox" placeholder="Search rules" maxlength="60">
+            <label>Severity <select id="ru-sev"><option value="">all</option><option>critical</option><option>error</option><option>warn</option><option>info</option></select></label>
+            <button id="ru-add" class="primary" hidden>Add rule</button>
+          </div>
+          <div id="ruleForm" class="report" hidden></div>
+          <div id="rulesProblems"></div>
+          <div id="rulesTable"></div>
+          <h3>Crashes no rule explains</h3>
+          <p class="mut">Attached crash reports where no rule found a probable cause, grouped by their exception. The most common ones are the best candidates for a new rule.</p>
+          <div id="unmatched"></div>
+        </section>
+
+        <section id="tab-reports" role="tabpanel" hidden>
+          <h2>Reports</h2>
+          <h3>Exports</h3>
+          <div class="actions"><button id="rp-events">Incidents (CSV)</button><button id="rp-alerts">Alerts (JSON)</button></div>
+          <h3>Analyze a log</h3>
+          <p class="mut">Give it a log or crash report. It is analyzed and then thrown away: nothing is stored. To keep a log with an incident, open the incident and attach it there.</p>
+          <div id="analyzeForm"></div>
+          <div id="analyzeResult" class="report"></div>
+        </section>
+      </div>
+
+      <div id="incidentView" class="report" hidden></div>
+    </div>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
