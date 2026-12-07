@@ -13,7 +13,8 @@ repositories {
 }
 
 base {
-    archivesName = mod_id
+    // crashforensics-neoforge-1.21.1-1.0.jar; the version inside the mod stays plain (1.0), so loaders can compare it
+    archivesName = "${mod_id}-neoforge-${minecraft_version}"
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)

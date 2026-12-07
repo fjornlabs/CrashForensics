@@ -181,7 +181,7 @@ public final class DiscordListen {
             return true;
         try {
             Pattern p = Pattern.compile(s.ticketChannelPattern, Pattern.CASE_INSENSITIVE);
-            return !c.name.isEmpty() && p.matcher(c.name).matches();
+            return !c.name.isEmpty() && SafeRegex.matches(p, c.name);
         } catch (RuntimeException e) {
             return false;
         }

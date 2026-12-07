@@ -173,4 +173,4 @@ function fitPlaceholder(i) {
   } catch (e) {}
 }
 function textarea(ph, rows) { var t = el('textarea'); t.placeholder = ph; t.rows = rows || 6; t.className = 'bigtext'; return t; }
-function sevClass(s) { return s === 'error' || s === 'fatal' ? 'bad' : (s === 'warn' ? 'warn' : 'mut'); }
+function sevClass(s) { return s === 'critical' || s === 'error' || s === 'fatal' ? 'bad' : (s === 'warn' ? 'warn' : 'mut'); }

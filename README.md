@@ -1,3 +1,5 @@
+<img src="assets/logo.png" alt="CrashForensics logo" width="96">
+
 # CrashForensics
 
 **Find out why your server crashes, lags and kicks players.**
@@ -6,6 +8,8 @@ CrashForensics watches your NeoForge server and turns every crash, disconnect, l
 *incident*: one place with the logs, what the player was doing, what the server looked like at that moment, and the
 most likely cause. Your staff work through incidents in a web panel (and on Discord, if you like), record what fixed
 them, and the next time the same problem shows up, the fix is already there.
+
+![Overview: server health, charts, what needs attention](screenshots/01-overview.png)
 
 ---
 
@@ -56,6 +60,19 @@ log). Roles come from operator levels or, with **LuckPerms**, from permission no
 panel. A shared token and an admin token in `crash-forensics/tokens.json` work too. Every change is logged in the
 staff action log.
 
+### Screenshots
+
+The server, players and mods in these pictures are made up.
+
+| | |
+|---|---|
+| **An incident: the cause, what to do, and a fix that worked before** | **Alerts: places, mods and systems that keep crashing** |
+| [![Incident](screenshots/03-incident.png)](screenshots/03-incident.png) | [![Alerts](screenshots/07-alerts.png)](screenshots/07-alerts.png) |
+| **Mods: the server compared with the client pack** | **Fixes: what worked, and how often** |
+| [![Mods](screenshots/06-mods.png)](screenshots/06-mods.png) | [![Fixes](screenshots/09-fixes.png)](screenshots/09-fixes.png) |
+
+More in the [screenshots](screenshots) folder.
+
 ## Discord (optional)
 
 - Posts incidents, alerts, bug reports and a daily or weekly summary to your channels, and keeps the posts up to date.
@@ -68,14 +85,15 @@ staff action log.
 
 ## For players
 
-Installing CrashForensics on players' games is **optional**: players without it can join and play normally. With it:
+Installing CrashForensics on players' games is **optional**: players without it can join and play normally. With it,
+and with your server's address in its config (see Getting started):
 
-- Their crash reports are sent to your server automatically. A small window tells them it was sent, with an ID they
+- Their crash reports are sent to your staff automatically. A small window tells them it was sent, with an ID they
   can give to staff.
 - A key (set it in Controls, "Report a problem") opens a bug report window where they can add pictures and files.
 - `/lastcrash` and `/knownissues` tell them about their last crash and known problems with fixes.
 
-Uploads only go to the server they play on, never anywhere else.
+Until an address and upload token are set in `config/crashforensics-client.json`, nothing is sent.
 
 ## Commands
 
@@ -96,7 +114,8 @@ Uploads only go to the server they play on, never anywhere else.
 - Minecraft **1.21.1**, **NeoForge**, Java 21.
 - The server part runs on **dedicated servers** (not in single player or LAN).
 - Optional:
-  - **LuckPerms** for roles. On 1.21.1 use LuckPerms-NeoForge 5.4.150: the 5.4.140 build stops players from joining.
+  - **LuckPerms** for roles. On 1.21.1 use LuckPerms-NeoForge 5.4.150: the 5.4.140 build stops players from joining, and the newest
+    builds need a later Minecraft and Java 25.
   - **spark** for automatic profiles when the server lags.
   - **Simple Discord Link** for linked Discord accounts.
   - A free **CurseForge API key** for the client pack comparison and update checks on CurseForge.
@@ -104,15 +123,36 @@ Uploads only go to the server they play on, never anywhere else.
 ## Getting started
 
 1. Put the jar in the server's `mods` folder and start the server once.
-2. Run `/forensics panel` in game and open the link. The panel runs on port 8765 by default. To reach it from outside,
-   forward that port and set the public address under Settings → General.
-3. Optional: add your Discord bot token and channel IDs under Settings → Discord, and give players the mod for crash
-   uploads and bug reports.
+2. As an operator, run `/forensics panel` in game and open the link. The panel runs on port 8765 by default. To reach it
+   from outside, forward that port and set the public address under Settings → General.
+3. Optional: add your Discord bot token and channel IDs under Settings → Discord.
+4. Optional, for crash uploads and bug reports with pictures: add the mod to your client pack, with
+   `config/crashforensics-client.json` filled in. `apiUrl` is your panel's address, `uploadToken` is the value of that
+   name in the server's `crash-forensics/tokens.json`. **Only share the `uploadToken`**; the other two tokens in that file
+   open the panel. Please tell your players that the pack sends crash reports.
 
 ## Privacy and security
 
-- Everything is stored in your server's `crash-forensics` folder. Nothing is sent to us.
-- Lookups only go out when you turn them on: mod updates and changelogs (by file checksum), the client pack manifest
-  from CurseForge, and Discord. Your CurseForge key and bot token are never shown again once saved.
-- The panel uses long random tokens, locks out wrong guesses, checks where requests come from, and can use HTTPS. Admins
-  can delete everything about a player.
+**On the server**
+
+- Everything is stored in your server's `crash-forensics` folder. Nothing is sent to the mod's author.
+- On by default: twice a day, and when mods change, the checksums of your mod files are looked up on Modrinth (and on
+  CurseForge, if you add a key) to find updates and changelogs. Turn it off under Settings → General.
+- If spark is installed, a profile is made when the server lags and uploaded to spark's website, which gives staff a link.
+  Turn it off under Settings → Recording.
+- Discord and the client pack comparison are only used once you set them up.
+- Recorded player actions include commands, but not the text of chat messages, and only the name of commands that hold
+  passwords or private messages. The server log lines attached to an incident can contain chat, as the log itself does.
+
+**On players' games** (only with an address and token set)
+
+- At the start: the player's name, the mod list and basic system details (memory, graphics card, operating system, Java).
+- After a crash, also one in single player or on another server: the crash report, the game log (which includes the chat
+  they saw), which server they were on, and the keybinds used and screens opened in the last 5 minutes.
+- After a lost connection: the log of that session.
+- IP addresses, user folder names and access tokens are removed from logs before they are sent. The config file can limit
+  what is sent or turn it off.
+
+**The panel** uses long random tokens, locks out wrong guesses and checks where requests come from. It uses plain HTTP
+unless you set up a certificate, so use HTTPS (its own, or a proxy in front) when you open it to the internet. Admins can
+delete everything about a player.

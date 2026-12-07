@@ -85,6 +85,7 @@ public final class DiscordSettings {
     public static DiscordSettings loadOrCreate(Path root, ForensicsConfig cfg, Consumer<String> warn) {
         Path f = root.resolve(FILE);
         DiscordSettings s = new DiscordSettings();
+        SuspectsRunner.ownerOnly(f);   // holds the bot token
         if (Files.isRegularFile(f)) {
             try {
                 if (Files.size(f) > 100_000) throw new IOException("too large");
@@ -283,7 +284,7 @@ public final class DiscordSettings {
     }
 
     public void save(Path root) throws IOException {
-        SuspectsRunner.writeAtomic(root.resolve(FILE), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(toJson()) + "\n");
+        SuspectsRunner.writePrivate(root.resolve(FILE), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(toJson()) + "\n");
     }
 
     public DiscordSettings copy() {

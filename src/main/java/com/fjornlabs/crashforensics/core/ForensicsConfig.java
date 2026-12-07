@@ -151,7 +151,7 @@ public final class ForensicsConfig {
     public boolean panelEnabled = true;
     public String panelBind = "0.0.0.0";            // all interfaces, so port forwarding works. "127.0.0.1" = this machine only
     public int panelPort = 8765;
-    public boolean clientUploadEnabled = true;      // accept crash data from the companion mod at POST /api/client-upload (needs the panel; token in upload-token.txt)
+    public boolean clientUploadEnabled = true;      // accept crash data from the companion mod at POST /api/client-upload (needs the panel; uploadToken in tokens.json)
     public int clientUploadMaxPerHour = 6;          // accepted uploads per remote address per hour
     public int clientUploadMaxKb = 4096;            // largest accepted upload body
     public boolean panelSharedTokenActions = true;  // the shared token may analyze, add notes/logs/ticket links (as "staff"); it can never teleport

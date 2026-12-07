@@ -37,7 +37,7 @@ public final class IgnoredReasons {
         } catch (PatternSyntaxException e) {
             throw new IllegalArgumentException("Not a valid pattern: " + e.getDescription() + ". To ignore an exact message, put a backslash before . ( ) [ ] * + ? | and $.");
         }
-        if (c.matcher(PROBES[0]).matches())
+        if (SafeRegex.matches(c, PROBES[0]))
             throw new IllegalArgumentException("That would ignore every disconnect, so nothing would be recorded any more.");
         return p;
     }
@@ -47,7 +47,7 @@ public final class IgnoredReasons {
      */
     public static boolean hidesErrors(String p) {
         Pattern c = Pattern.compile(p, Pattern.CASE_INSENSITIVE);
-        return c.matcher(PROBES[1]).matches() || c.matcher(PROBES[2]).matches();
+        return SafeRegex.matches(c, PROBES[1]) || SafeRegex.matches(c, PROBES[2]);
     }
 
     /**

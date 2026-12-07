@@ -12,6 +12,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -78,6 +79,33 @@ public final class SuspectsRunner {
         Files.createDirectories(dst.getParent());
         Path tmp = dst.resolveSibling(dst.getFileName() + ".tmp");
         Files.writeString(tmp, content, StandardCharsets.UTF_8);
+        replace(tmp, dst);
+    }
+
+    /**
+     * Like writeAtomic, for files that hold a secret (bot token, API key): only the owner can read them, from the first byte on.
+     */
+    public static void writePrivate(Path dst, String content) throws IOException {
+        Files.createDirectories(dst.getParent());
+        Path tmp = dst.resolveSibling(dst.getFileName() + ".tmp");
+        Files.deleteIfExists(tmp);
+        Files.createFile(tmp);
+        ownerOnly(tmp);
+        Files.writeString(tmp, content, StandardCharsets.UTF_8);
+        replace(tmp, dst);
+    }
+
+    /**
+     * Takes away everyone else's access to a file. Does nothing on Windows, where the folder's rights apply.
+     */
+    public static void ownerOnly(Path file) {
+        try {
+            if (Files.isRegularFile(file)) Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException | IOException ignored) {
+        }
+    }
+
+    private static void replace(Path tmp, Path dst) throws IOException {
         try {
             Files.move(tmp, dst, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {

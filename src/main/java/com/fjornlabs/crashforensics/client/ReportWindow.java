@@ -135,7 +135,7 @@ public final class ReportWindow implements ReportPrompt {
     /**
      * The window's icon: a magnifier over a crack on a dark square.
      */
-    // The CrashForensics logo (art/logo.svg): a heartbeat line with a red glitch, on dark blue.
+    // The CrashForensics logo (assets/logo.svg): a heartbeat line with a red glitch, on dark blue.
     static Image icon(int size) {
         BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = (Graphics2D) img.getGraphics();

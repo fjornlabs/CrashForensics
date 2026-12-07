@@ -27,7 +27,7 @@ public final class SdLinkAccounts {
 
     private static final String API = "com.hypherionmc.sdlink.api.accounts.MinecraftAccount";
     private final Path gameDir;
-    private Map<String, Account> byDiscord = Map.of(), byUuid = Map.of();
+    private Map<String, Account> byDiscord = Map.of();
     private long readAt;
 
     public SdLinkAccounts(Path gameDir) {
@@ -62,7 +62,7 @@ public final class SdLinkAccounts {
         if (now - readAt < 60_000) return;
         readAt = now;
         Path f = file();
-        Map<String, Account> d = new HashMap<>(), u = new HashMap<>();
+        Map<String, Account> d = new HashMap<>();
         try {
             if (Files.isRegularFile(f) && Files.size(f) < 20_000_000) {
                 try (BufferedReader r = Files.newBufferedReader(f, StandardCharsets.UTF_8)) {
@@ -80,7 +80,6 @@ public final class SdLinkAccounts {
                             if (!DiscordBot.SNOWFLAKE.matcher(disc).matches() || uuid.isBlank()) continue;
                             Account a = new Account(uuid.toLowerCase(Locale.ROOT), name, disc);
                             d.put(disc, a);
-                            u.put(a.uuid(), a);
                         } catch (RuntimeException ignored) {
                         }
                     }
@@ -89,7 +88,6 @@ public final class SdLinkAccounts {
         } catch (IOException ignored) {
         }
         byDiscord = d;
-        byUuid = u;
     }
 
     private static Class<?> apiClass() {

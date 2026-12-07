@@ -86,8 +86,11 @@ public final class HelperLauncher {
                     if (line.length() > 0) line.append(' ');
                     line.append('"').append(c.replace("\"", "")).append('"');
                 }
-                String ps = "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='" + line.toString().replace("'", "''") + "'}";
+                // The command line goes over in an environment variable, never as part of the script: PowerShell also takes
+                // curly quotes as quotes, so a folder name could otherwise end the text early or run as a command.
+                String ps = "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:CRASHFORENSICS_HELPER}";
                 ProcessBuilder w = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps);
+                w.environment().put("CRASHFORENSICS_HELPER", line.toString());
                 w.redirectErrorStream(true);
                 w.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
                 w.start();

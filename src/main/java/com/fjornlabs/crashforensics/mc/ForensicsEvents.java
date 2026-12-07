@@ -347,7 +347,7 @@ public final class ForensicsEvents {
             appender.logWatch = cfg.logWatch ? logWatch : null;
             CrashForensics.LOGGER.info("[CrashForensics] active; incidents go to {}", dir.resolve("incidents"));
             DiscordSettings ds = DiscordSettings.loadOrCreate(dir, cfg, m -> CrashForensics.LOGGER.warn("[CrashForensics] {}", m));
-            discord = new DiscordService(dir, incidentService, ds, new DiscordHost(this), m -> CrashForensics.LOGGER.warn("[CrashForensics] {}", m));
+            discord = new DiscordService(dir, incidentService, ds, new DiscordHost(this), m -> CrashForensics.LOGGER.warn("[CrashForensics] {}", m), m -> CrashForensics.LOGGER.info("[CrashForensics] {}", m));
             CrashForensics.LOGGER.info("[CrashForensics] {} (the bot token is never logged; settings in crash-forensics/discord.json, /forensics reload after editing)", discord.statusLine());
             startPanel();
             // Server crashes: what did the last run leave behind? Read the marker before this run overwrites it.
@@ -391,7 +391,7 @@ public final class ForensicsEvents {
                 CrashForensics.LOGGER.warn("[CrashForensics] could not create rules.json: {}", io.getMessage());
             }
             writer.execute(writer::prune);
-            CrashForensics.LOGGER.info("[CrashForensics] analysis is done in the panel (Analyze tab, or on an incident); staff rules: {}", dir.resolve("rules.json"));
+            CrashForensics.LOGGER.info("[CrashForensics] analysis is done in the panel (Tools, or on an incident); staff rules: {}", dir.resolve("rules.json"));
         } catch (RuntimeException | LinkageError ex) {
             CrashForensics.LOGGER.error("[CrashForensics] could not install the log hook; no incidents will be recorded", ex);
             feed = null;
@@ -511,10 +511,6 @@ public final class ForensicsEvents {
     }
 
     /**
-     * Server thread: queue the lookup. Writer thread: find the player's newest recent incident and a fix staff marked "tell
-     * players". Server thread again: send it, if the player is still online. Never blocks the server thread on file IO.
-     */
-    /**
      * The newest incident of this player since fromMs, or null. Matches by UUID or name.
      */
     private IncidentView newestIncidentOf(String uuid, String name, long fromMs) {
@@ -590,6 +586,10 @@ public final class ForensicsEvents {
         });
     }
 
+    /**
+     * Server thread: queue the lookup. Writer thread: find the player's newest recent incident and a fix staff marked "tell
+     * players". Server thread again: send it, if the player is still online. Never blocks the server thread on file IO.
+     */
     private void tellKnownFix(UUID uuid, String name) {
         MinecraftServer srv = server;
         IncidentService svc = incidentService;
@@ -753,11 +753,6 @@ public final class ForensicsEvents {
         }
     }
 
-    /** "id version" for every loaded mod. */
-    /**
-     * Server thread at start: for mod changes without changelog info, collect the jars (cheap) and let the writer thread hash
-     * them and ask Modrinth (or use the mods' homepages when the lookup is off or finds nothing).
-     */
     /**
      * The server's mod jars (only the given mod ids; null = all but Minecraft and NeoForge). Empty when the mod list cannot be read.
      */
@@ -861,6 +856,10 @@ public final class ForensicsEvents {
         return true;
     }
 
+    /**
+     * Server thread at start: for mod changes without changelog info, collect the jars (cheap) and let the writer thread hash
+     * them and ask Modrinth (or use the mods' homepages when the lookup is off or finds nothing).
+     */
     private void lookUpModChangelogs() {
         var mh = modHistory;
         var mi = modInventory;
@@ -927,6 +926,7 @@ public final class ForensicsEvents {
         return out;
     }
 
+    /** "id version" for every loaded mod. */
     private static List<String> serverModList() {
         List<String> out = new ArrayList<>();
         try {
@@ -1430,11 +1430,6 @@ public final class ForensicsEvents {
     }
 
     /**
-     * /forensics reload (server thread): config.json, discord.json, rules.json and mod-rules.json. A broken config.json
-     * changes nothing. Most settings apply at once (they are read live); the panel restarts itself if one of its settings
-     * changed; the few that only work at start are named. Alerts are recalculated afterwards.
-     */
-    /**
      * Writer thread: mod and config changes older than the incident keep days are forgotten (0 = keep, up to their size limit).
      */
     private void pruneHistories() {
@@ -1520,6 +1515,11 @@ public final class ForensicsEvents {
         return a.equals(b);
     }
 
+    /**
+     * /forensics reload (server thread): config.json, discord.json, rules.json and mod-rules.json. A broken config.json
+     * changes nothing. Most settings apply at once (they are read live); the panel restarts itself if one of its settings
+     * changed; the few that only work at start are named. Alerts are recalculated afterwards.
+     */
     List<String> reloadAll() {
         if (writer != null) writer.execute(this::checkConfigs);
         List<String> out = new ArrayList<>();

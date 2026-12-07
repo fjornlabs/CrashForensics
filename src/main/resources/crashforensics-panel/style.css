@@ -44,7 +44,7 @@ textarea::placeholder,input::placeholder{color:var(--mut)}
 .note{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:8px 0}
 .notetext{white-space:pre-wrap;word-break:break-word;margin:4px 0}
 .finding{margin:6px 0 10px}
-.finding h4{margin:0 0 2px}
+.finding h4{margin:0 0 2px}.finding h4.bad{color:var(--err)}
 .code{font-family:ui-monospace,monospace;font-size:.85em;word-break:break-all}
 .badge:empty{display:none}
 
@@ -98,14 +98,14 @@ tr.grouphead td{font-weight:600;background:var(--card)}
 .ov{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;margin-top:4px}
 .ov>.panel,.ov>div{min-width:0}
 .ov-12{grid-column:span 12}.ov-3{grid-column:span 3}.ov-4{grid-column:span 4}.ov-5{grid-column:span 5}.ov-6{grid-column:span 6}.ov-7{grid-column:span 7}.ov-8{grid-column:span 8}
-.ov-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ov-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:12px}.ov-health{grid-column:1/-1}
 .ov-stack{display:flex;flex-direction:column;gap:12px}.ov-stack>.panel{flex:1 0 auto}
 .ov .panel h3+div p:first-child{margin-top:4px}
 .nowrow{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)}.nowrow:last-child{border-bottom:0}.nowrow .v{font-weight:600;text-align:right}
 .trend{font-size:12px;margin-left:6px}.trend.up{color:var(--err)}.trend.down{color:var(--ok)}
 .tile .s{color:var(--mut);font-size:12px;margin-top:2px}
 @media(max-width:1300px){.ov-5,.ov-7{grid-column:span 6}.ov-4{grid-column:span 5}.ov-8{grid-column:span 7}}
-@media(max-width:900px){.ov-3,.ov-4,.ov-5,.ov-6,.ov-7,.ov-8{grid-column:span 12}.ov-charts{grid-template-columns:1fr}}
+@media(max-width:900px){.ov-3,.ov-4,.ov-5,.ov-6,.ov-7,.ov-8{grid-column:span 12}.ov-charts{grid-template-columns:1fr;grid-template-rows:none}}
 #shell{position:relative}
 #shell::before{content:"";position:absolute;left:0;top:0;bottom:0;width:170px;background:var(--side);border-right:1px solid var(--line)}
 #shell>nav{position:sticky;z-index:1;border-right:0;background:transparent}

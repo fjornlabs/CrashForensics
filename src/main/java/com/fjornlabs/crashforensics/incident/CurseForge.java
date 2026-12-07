@@ -33,6 +33,7 @@ public final class CurseForge {
     public CurseForge(Path file) {
         this.file = file;
         try {
+            SuspectsRunner.ownerOnly(file);   // holds the API key
             if (Files.isRegularFile(file) && Files.size(file) < 10_000) {
                 JsonObject o = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
                 if (o.has("apiKey")) key = clean(o.get("apiKey").getAsString());
@@ -72,7 +73,7 @@ public final class CurseForge {
         JsonObject o = new JsonObject();
         o.addProperty("_about", "CurseForge API key for the mod update check and changelog links (from console.curseforge.com). Secret: never share this file.");
         o.addProperty("apiKey", c);
-        SuspectsRunner.writeAtomic(file, o + "\n");
+        SuspectsRunner.writePrivate(file, o + "\n");
         key = c;
     }
 

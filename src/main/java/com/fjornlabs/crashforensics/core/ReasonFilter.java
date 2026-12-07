@@ -45,14 +45,14 @@ public final class ReasonFilter {
      */
     public String matchingPattern(String reason) {
         String r = reason == null ? "" : reason;
-        for (int i = 0; i < ignored.size(); i++) if (ignored.get(i).matcher(r).matches()) return sources.get(i);
+        for (int i = 0; i < ignored.size(); i++) if (SafeRegex.matches(ignored.get(i), r)) return sources.get(i);
         return null;
     }
 
     public Category classify(String reason) {
         String r = reason == null ? "" : reason;
         for (Pattern p : ignored) {
-            if (p.matcher(r).matches()) return Category.IGNORED;
+            if (SafeRegex.matches(p, r)) return Category.IGNORED;
         }
         if (r.startsWith("Timed out")) return Category.TIMEOUT;
         if (r.startsWith("Internal Exception")) return Category.EXCEPTION;

@@ -100,8 +100,8 @@
    "match": "at me\\.lucko\\.luckperms\\.neoforge\\.capabilities\\.UserCapabilityImpl\\.assertInitialised",
    "groupBy": [],
    "title": "LuckPerms bug stops players from joining (Capability has not been initialised)",
-   "explanation": "LuckPerms for NeoForge up to 5.4.140 (the build labelled for Minecraft 1.21/1.21.1) keeps each player's permission data in a NeoForge capability that is created new on every lookup, so it is never set up when the join finishes. Every join then fails and the player sees 'Invalid player data'. Nothing is wrong with the player's saved data. LuckPerms removed this code in December 2024 (issue #4048), but only in builds labelled for newer Minecraft.",
-   "action": "Replace LuckPerms with LuckPerms-NeoForge 5.4.150 (listed on Modrinth for 1.21.4). It runs on 1.21.1 with Java 21 and does not have this bug. Do not use the 5.5.x builds on 1.21.1: they need Java 25."
+   "explanation": "LuckPerms for NeoForge from before December 2024 (such as 5.4.140, the build labelled for Minecraft 1.21/1.21.1) keeps each player's permission data in a NeoForge capability that is created new on every lookup, so it is never set up when the join finishes. Every join then fails and the player sees 'Invalid player data'. Nothing is wrong with the player's saved data. LuckPerms removed this code in December 2024 (issue #4048), but only in builds labelled for newer Minecraft.",
+   "action": "Replace LuckPerms with LuckPerms-NeoForge 5.4.150 (listed on Modrinth for 1.21.4). It runs on 1.21.1 with Java 21 and does not have this bug; a warning about 'estimating potential contexts' when completing /lp commands with Tab does not stop anything. The newest LuckPerms builds do not work here: they are made for later Minecraft versions and need Java 25."
   },
   {
    "id": "jar.corrupt",

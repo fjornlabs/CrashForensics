@@ -35,7 +35,7 @@ public final class DiscordGateway {
 
     private final String token;
     private final Listener listener;
-    private final Consumer<String> log;
+    private final Consumer<String> log, info;   // log = something to look at, info = all is well
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "CrashForensics-DiscordGateway"));
     private final ScheduledExecutorService events = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "CrashForensics-DiscordEvents"));
@@ -50,11 +50,12 @@ public final class DiscordGateway {
     private final StringBuilder frame = new StringBuilder();
     private int generation;   // guarded by this: ignore callbacks from an old connection
 
-    public DiscordGateway(String token, int intents, Listener listener, Consumer<String> log) {
+    public DiscordGateway(String token, int intents, Listener listener, Consumer<String> log, Consumer<String> info) {
         this.token = token;
         this.intents = intents;
         this.listener = listener;
         this.log = log;
+        this.info = info;
     }
 
     private static Thread daemon(Runnable r, String name) {
@@ -185,7 +186,7 @@ public final class DiscordGateway {
                     backoffMs = 1000;
                     status = "connected" + (contentAllowed ? "" : " (without Message Content: ticket messages cannot be read)");
                     int guilds = d.get("guilds") instanceof JsonArray ga ? ga.size() : 0;
-                    log.accept("Discord: listening (" + guilds + " server" + (guilds == 1 ? "" : "s") + ")" + (contentAllowed ? "" : "; without Message Content, so ticket messages cannot be read"));
+                    (contentAllowed ? info : log).accept("Discord: listening (" + guilds + " server" + (guilds == 1 ? "" : "s") + ")" + (contentAllowed ? "" : "; without Message Content, so ticket messages cannot be read"));
                 } else if (type.equals("RESUMED")) {
                     backoffMs = 1000;
                     status = "connected" + (contentAllowed ? "" : " (without Message Content: ticket messages cannot be read)");

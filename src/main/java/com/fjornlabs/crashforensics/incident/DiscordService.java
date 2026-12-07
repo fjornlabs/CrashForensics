@@ -102,6 +102,7 @@ public final class DiscordService {
     private final IncidentService incidents;
     private final Host host;
     private final Consumer<String> log;
+    private final Consumer<String> info;
     private final ScheduledExecutorService exec = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "CrashForensics-DiscordPosts");
         t.setDaemon(true);
@@ -118,11 +119,12 @@ public final class DiscordService {
     private volatile DiscordGateway gateway;
     private final DiscordListen listen;
 
-    public DiscordService(Path root, IncidentService incidents, DiscordSettings settings, Host host, Consumer<String> log) {
+    public DiscordService(Path root, IncidentService incidents, DiscordSettings settings, Host host, Consumer<String> log, Consumer<String> info) {
         this.root = root;
         this.incidents = incidents;
         this.host = host;
         this.log = log;
+        this.info = info;
         this.listen = new DiscordListen(incidents, new DiscordListen.Host() {
             @Override
             public List<IncidentView> views() {
@@ -193,7 +195,7 @@ public final class DiscordService {
             if (wantGateway) {
                 int intents = DiscordGateway.GUILDS;
                 if (s.tickets) intents |= DiscordGateway.GUILD_MESSAGES | DiscordGateway.MESSAGE_CONTENT;
-                gateway = new DiscordGateway(s.botToken.strip(), intents, listen::event, m -> log.accept(m));
+                gateway = new DiscordGateway(s.botToken.strip(), intents, listen::event, log, info);
                 gateway.start();
             }
         }
