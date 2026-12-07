@@ -4,9 +4,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Small bounded memory of recent network errors and the last "Can't keep up" warning. Thread-safe. */
+/**
+ * Small bounded memory of recent network errors and the last "Can't keep up" warning. Thread-safe.
+ */
 public final class RecentLog {
-    public record Entry(long wallMs, String text) {}
+    public record Entry(long wallMs, String text) {
+    }
 
     private static final int MAX_ERRORS = 32;
 
@@ -26,7 +29,9 @@ public final class RecentLog {
         return lastLag;
     }
 
-    /** Errors with fromMs <= time <= toMs, oldest first. */
+    /**
+     * Errors with fromMs <= time <= toMs, oldest first.
+     */
     public synchronized List<Entry> errorsBetween(long fromMs, long toMs) {
         List<Entry> out = new ArrayList<>();
         for (Entry e : errors) {

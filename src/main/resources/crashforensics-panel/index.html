@@ -1,131 +1,353 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Crash Forensics</title>
-<link rel="stylesheet" href="/style.css">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CrashForensics</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%2312233d'/%3E%3Cg fill='none' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpolyline points='14,68 36,68 44,52 52,84 58,64' stroke='%234cc9f0'/%3E%3Cpolyline points='71,60 78,36 88,96 94,68 114,68' stroke='%234cc9f0'/%3E%3Cpolyline points='58,64 63,54 66,74 71,60' stroke='%23ff5a5f'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header id="top">
-  <h1>Crash Forensics</h1>
-  <div id="chips"></div>
-  <div class="spacer"></div>
-  <span id="who" class="chip" hidden></span>
-  <button id="theme" title="Switch light / dark">Theme</button>
-  <button id="signout" hidden>Sign out</button>
+    <h1><img class="brand" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%2312233d'/%3E%3Cg fill='none' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpolyline points='14,68 36,68 44,52 52,84 58,64' stroke='%234cc9f0'/%3E%3Cpolyline points='71,60 78,36 88,96 94,68 114,68' stroke='%234cc9f0'/%3E%3Cpolyline points='58,64 63,54 66,74 71,60' stroke='%23ff5a5f'/%3E%3C/g%3E%3C/svg%3E" alt="" width="24" height="24">CrashForensics</h1>
+    <div id="chips"></div>
+    <div id="gsearch" class="gsearch" hidden>
+        <input id="gs-q" type="search" placeholder="Search everything ( / )" maxlength="60" autocomplete="off"
+               title="Incidents, bug reports, players, mods, fixes and rules. Press / to jump here.">
+        <div id="gs-res" class="gs-res" hidden></div>
+    </div>
+    <div class="spacer"></div>
+    <span id="who" class="chip" hidden></span>
+    <button id="settingsBtn" class="iconbtn" title="Settings" aria-label="Settings" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+    </button>
+    <button id="notifyBtn" class="iconbtn" title="Notifications for new high and critical incidents: off" aria-label="Notifications" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>
+    </button>
+    <button id="theme" class="iconbtn" title="Switch light / dark" aria-label="Switch light / dark">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" class="ic-sun" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="5"/>
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+        </svg>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" class="ic-moon" aria-hidden="true" focusable="false">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+    </button>
+    <button id="signout" class="iconbtn" title="Sign out" aria-label="Sign out" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <path d="M16 17l5-5-5-5"/>
+            <path d="M21 12H9"/>
+        </svg>
+    </button>
 </header>
 <div id="shell">
-  <nav id="tabs" role="tablist" hidden>
-    <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
-    <button role="tab" data-tab="alerts" aria-selected="false">Alerts <span id="susCount" class="badge"></span></button>
-    <button role="tab" data-tab="events" aria-selected="false">Incidents <span id="incCount" class="badge"></span></button>
-    <button role="tab" data-tab="mods" aria-selected="false">Mods</button>
-    <button role="tab" data-tab="rules" aria-selected="false">Rules</button>
-    <button role="tab" data-tab="fixes" aria-selected="false">Fixes</button>
-    <button role="tab" data-tab="reports" aria-selected="false">Reports</button>
-  </nav>
-  <main>
-    <section id="login" class="card" hidden>
-      <h2>Sign in</h2>
-      <p class="mut">Run <code>/forensics panel</code> in game and click the link it gives you (a personal, long-lasting link).<br>
-      Or paste the shared token from <code>panelToken</code> in <code>crash-forensics/tokens.json</code> (no teleports; what you do is recorded as "staff").</p>
-      <form id="loginform"><input id="token" type="password" autocomplete="off" placeholder="token" required><button class="primary">Open panel</button></form>
-      <p id="loginerr" class="err"></p>
-    </section>
-    <div id="app" hidden>
-      <p id="toast" class="toast" role="status"></p>
-      <p id="noactions" class="banner" hidden>Actions are turned off for this login. Run <code>/forensics panel</code> in game and open your personal link.</p>
-
-      <div id="views">
-        <section id="tab-overview" role="tabpanel">
-          <h2>Overview</h2>
-          <div id="kpis" class="tiles"></div>
-          <div class="grid">
-            <div class="panel"><h3>Server health</h3><div id="health"></div></div>
-            <div class="panel"><h3>TPS (20 is perfect)</h3><div id="chartTps"></div></div>
-            <div class="panel"><h3>Tick time (ms per tick)</h3><div id="chartMspt"></div></div>
-            <div class="panel"><h3>Players online</h3><div id="chartPlayers"></div></div>
-            <div class="panel"><h3>Memory used (MB)</h3><div id="chartMem"></div></div>
-          </div>
-          <div class="grid">
-            <div class="panel"><h3>Incidents per day (last 14 days)</h3><div id="chartDays"></div></div>
-            <div class="panel"><h3>Incidents by type (last 30 days)</h3><div id="chartKinds"></div></div>
-            <div class="panel"><h3>Incidents by status</h3><div id="chartStatus"></div></div>
-            <div class="panel"><h3>Top alerts</h3><div id="topAlerts"></div></div>
-            <div class="panel"><h3>Most affected players (30 days)</h3><div id="topPlayers"></div></div>
-            <div class="panel"><h3>Latest incidents</h3><div id="latest"></div></div>
-          </div>
+    <nav id="tabs" role="tablist" hidden>
+        <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+        <button role="tab" data-tab="alerts" aria-selected="false">Alerts <span id="susCount" class="badge"></span>
+        </button>
+        <button role="tab" data-tab="events" aria-selected="false">Incidents <span id="incCount" class="badge"></span>
+        </button>
+        <button role="tab" data-tab="mods" aria-selected="false">Mods</button>
+        <button role="tab" data-tab="rules" aria-selected="false">Rules</button>
+        <button role="tab" data-tab="fixes" aria-selected="false">Fixes</button>
+        <button role="tab" data-tab="bugs" aria-selected="false">Bug reports <span id="bugCount" class="badge"></span>
+        </button>
+        <button role="tab" data-tab="reports" aria-selected="false">Tools</button>
+    </nav>
+    <main>
+        <section id="login" class="card" hidden>
+            <p class="mut">Crash analysis, bug reports and server health.</p>
+            <h2>Sign in</h2>
+            <p class="mut">Run <code>/forensics panel</code> in game and click the link it gives you (a personal,
+                long-lasting link).<br>
+                Or paste the shared token from <code>panelToken</code> in <code>crash-forensics/tokens.json</code> (no
+                teleports; what you do is recorded as "staff").</p>
+            <form id="loginform"><input id="token" type="password" autocomplete="off" placeholder="token" required>
+                <button class="primary">Open panel</button>
+            </form>
+            <p id="loginerr" class="err"></p>
         </section>
+        <div id="app" hidden>
+            <p id="toast" class="toast" role="status"></p>
+            <p id="noactions" class="banner" hidden>Actions are turned off for this login. Run <code>/forensics
+                panel</code> in game and open your personal link.</p>
 
-        <section id="tab-alerts" role="tabpanel" hidden>
-          <h2>Alerts</h2>
-          <p class="mut">Correlation results: places and block entity types that show up in the final moments of several players' sessions, and mods that keep coming up in crashes.</p>
-          <div class="filters"><label>Severity <select id="al-sev"><option value="">all</option><option>critical</option><option>high</option><option>medium</option><option>low</option></select></label></div>
-          <div id="suspects"></div>
-          <h3>Block entity types near final moments</h3>
-          <div id="types"></div>
-        </section>
+            <div id="views">
+                <section id="tab-overview" role="tabpanel">
+                    <h2>Overview</h2>
+                    <div id="spikeOverview"></div>
+                    <div id="kpis" class="tiles"></div>
+                    <div class="ov">
+                        <div class="panel ov-4">
+                            <h3>Server now</h3>
+                            <div id="serverNow"></div>
+                            <h3>Server health</h3>
+                            <div id="health"></div>
+                        </div>
+                        <div class="ov-8 ov-charts">
+                            <div class="panel"><h3>TPS (20 is perfect)</h3>
+                                <div id="chartTps"></div>
+                            </div>
+                            <div class="panel"><h3>Memory used (MB)</h3>
+                                <div id="chartMem"></div>
+                            </div>
+                            <div class="panel"><h3>Players online</h3>
+                                <div id="chartPlayers"></div>
+                            </div>
+                            <div class="panel"><h3>Tick time (ms per tick)</h3>
+                                <div id="chartMspt"></div>
+                            </div>
+                        </div>
+                        <div class="panel ov-7"><h3>Needs attention</h3>
+                            <div id="attention"></div>
+                        </div>
+                        <div class="ov-5 ov-stack">
+                            <div class="panel"><h3>Top alerts</h3>
+                                <div id="topAlerts"></div>
+                            </div>
+                            <div class="panel"><h3>Most affected players (30 days)</h3>
+                                <div id="topPlayers"></div>
+                            </div>
+                            <div class="panel"><h3>Last mod change</h3>
+                                <div id="lastModChange"></div>
+                            </div>
+                        </div>
+                        <div class="panel ov-6"><h3>Incidents per day (14 days)</h3>
+                            <div id="chartDays"></div>
+                        </div>
+                        <div class="panel ov-6"><h3>By type (30 days)</h3>
+                            <div id="chartKinds"></div>
+                        </div>
+                        <div class="panel ov-6"><h3>Probably fixed</h3>
+                            <div id="probablyFixed"></div>
+                        </div>
+                        <div class="panel ov-6"><h3>Top causes per week</h3>
+                            <div id="causeTrends"></div>
+                        </div>
+                        <div class="panel ov-12">
+                            <div class="digest-head"><h3>Summary</h3><span class="seg"><button id="dg-7" class="on">Last 7 days</button><button
+                                    id="dg-1">Last 24 hours</button></span><span class="spacer"></span>
+                                <button id="dg-send" hidden>Send to Discord</button>
+                            </div>
+                            <div id="digest"></div>
+                        </div>
+                    </div>
+                </section>
 
-        <section id="tab-events" role="tabpanel" hidden>
-          <h2>Incidents</h2>
-          <p class="mut">Click an incident to open it: set its status, add notes, ticket links and logs.</p>
-          <div class="filters">
-            <input id="ev-q" class="namebox" placeholder="Search player or id" maxlength="60">
-            <label>Type <select id="ev-cat"><option value="">all</option></select></label>
-            <label>Status <select id="ev-status"><option value="">all</option><option value="new">New</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select></label>
-            <label>Time <select id="ev-range"><option value="86400000">24 hours</option><option value="604800000">7 days</option><option value="2592000000">30 days</option><option value="0" selected>all</option></select></label>
-            <button id="ev-csv">Export CSV</button>
-          </div>
-          <div id="incidents"></div>
-        </section>
+                <section id="tab-alerts" role="tabpanel" hidden>
+                    <h2>Alerts</h2>
+                    <p class="mut">Patterns across incidents: crash hotspots, mods that keep crashing, systems that crash more, spikes and watch words. Dismiss hides an alert until it gets worse.</p>
+                    <div class="filters"><label>Severity <select id="al-sev">
+                        <option value="">all</option>
+                        <option>critical</option>
+                        <option>high</option>
+                        <option>medium</option>
+                        <option>low</option>
+                    </select></label></div>
+                    <div id="suspects"></div>
+                    <h3>Server log</h3>
+                    <p class="mut">Errors and warnings from the running server, grouped by message. Mute stops Discord posts for one; Delete forgets it until it happens again.</p>
+                    <div class="filters"><input id="lw-q" class="namebox" placeholder="Search message or mod"><label>Show
+                        <select id="lw-lv">
+                            <option value="">errors and warnings</option>
+                            <option value="ERROR">errors only</option>
+                            <option value="rule">known by a rule</option>
+                            <option value="muted">muted</option>
+                        </select></label></div>
+                    <div id="logWatch"></div>
+                    <h3>Block entities near crashes</h3>
+                    <p class="mut">Block entities that show up around crashes much more often than during normal play.</p>
+                    <div id="types"></div>
+                    <h3>Watch words</h3>
+                    <p class="mut">Words to look out for in every new log, like a mod name or OutOfMemoryError. Matches are listed here and posted to Discord.</p>
+                    <div class="filters"><input id="ww-in" class="namebox"
+                                                placeholder="Word or phrase (3-60 characters)" maxlength="60">
+                        <button id="ww-add">Watch</button>
+                    </div>
+                    <div id="watchWords"></div>
+                    <div id="dismissedBox"></div>
+                </section>
 
-        <section id="tab-mods" role="tabpanel" hidden>
-          <h2>Mods</h2>
-          <p class="mut">The mods this server runs, warnings from your mod rules (<code id="modRulesFile">mod-rules.json</code> in the crash-forensics folder). Open an incident to see how that player's mods differ from the server's.</p>
-          <div id="modHits"></div>
-          <div class="filters"><input id="mo-q" class="namebox" placeholder="Search mods" maxlength="60"><span id="modCount" class="mut"></span></div>
-          <div id="modTable"></div>
-        </section>
+                <section id="tab-events" role="tabpanel" hidden>
+                    <h2>Incidents</h2>
+                    <p class="mut">Click an incident to open it.</p>
+                    <div class="filters">
+                        <input id="ev-q" class="namebox" placeholder="Search player or incident ID" maxlength="60">
+                        <label>Type <select id="ev-cat">
+                            <option value="">all</option>
+                        </select></label>
+                        <label>Status <select id="ev-status">
+                            <option value="open">Open (new or investigating)</option>
+                            <option value="">all</option>
+                            <option value="new">New</option>
+                            <option value="investigating">Investigating</option>
+                            <option value="resolved">Resolved</option>
+                            <option value="false_positive">False positive</option>
+                        </select></label>
+                        <label>Time <select id="ev-range">
+                            <option value="86400000">24 hours</option>
+                            <option value="604800000">7 days</option>
+                            <option value="2592000000">30 days</option>
+                            <option value="0" selected>all</option>
+                        </select></label>
+                        <button id="ev-csv">Export CSV</button>
+                    </div>
+                    <div id="incidents"></div>
+                    <h3>Search inside the attached logs</h3>
+                    <div class="filters"><input id="ls-q" class="namebox"
+                                                placeholder="Text in a log, e.g. a mod id or an exception"
+                                                maxlength="100">
+                        <button id="ls-go">Search</button>
+                    </div>
+                    <div id="logSearch"></div>
+                </section>
 
-        <section id="tab-fixes" role="tabpanel" hidden>
-          <h2>Fixes</h2>
-          <p class="mut">Everything staff recorded as "what fixed it" on resolved incidents (saved in <code>fixes.json</code> in the crash-forensics folder). Matching incidents show these fixes, and fixes marked "players told" are sent to players who join after a matching crash. Deleting a fix removes it everywhere.</p>
-          <div class="filters"><input id="fx-q" class="namebox" placeholder="Search fixes" maxlength="60"><span id="fixCount" class="mut"></span></div>
-          <div id="fixForm" class="report" hidden></div>
-          <div id="fixTable"></div>
-        </section>
+                <section id="tab-mods" role="tabpanel" hidden>
+                    <h2>Mods</h2>
+                    <p class="mut">The server's mods compared with the client pack, your mod rules, and what changed over time.</p>
+                    <div id="modTiles" class="tiles"></div>
 
-        <section id="tab-rules" role="tabpanel" hidden>
-          <h2>Detection rules</h2>
-          <p class="mut">The analyzer's rules (built-in plus your own). Add your own rules here (saved in <code id="rulesFile">rules.json</code> in the crash-forensics folder, which you can also edit by hand). Changes apply to the next analysis, no restart needed.</p>
-          <div class="filters">
-            <input id="ru-q" class="namebox" placeholder="Search rules" maxlength="60">
-            <label>Severity <select id="ru-sev"><option value="">all</option><option>critical</option><option>error</option><option>warn</option><option>info</option></select></label>
-            <button id="ru-add" class="primary" hidden>Add rule</button>
-          </div>
-          <div id="ruleForm" class="report" hidden></div>
-          <div id="rulesProblems"></div>
-          <div id="rulesTable"></div>
-          <h3>Crashes no rule explains</h3>
-          <p class="mut">Attached crash reports where no rule found a probable cause, grouped by their exception. The most common ones are the best candidates for a new rule.</p>
-          <div id="unmatched"></div>
-        </section>
+                    <h3 id="mods-pack">Server and client pack</h3>
+                    <p class="mut">Other versions, mods on only one side, and newer releases for the pack. Mods CurseForge tags as client-only or server-only are hidden unless shown.</p>
+                    <div id="clientPack"></div>
 
-        <section id="tab-reports" role="tabpanel" hidden>
-          <h2>Reports</h2>
-          <h3>Exports</h3>
-          <div class="actions"><button id="rp-events">Incidents (CSV)</button><button id="rp-alerts">Alerts (JSON)</button></div>
-          <h3>Analyze a log</h3>
-          <p class="mut">Give it a log or crash report. It is analyzed and then thrown away: nothing is stored. To keep a log with an incident, open the incident and attach it there.</p>
-          <div id="analyzeForm"></div>
-          <div id="analyzeResult" class="report"></div>
-        </section>
-      </div>
+                    <h3 id="mods-stability">Mod stability</h3>
+                    <p class="mut">Mods that crashes have blamed: how long their current version has gone without one.</p>
+                    <div id="modStability"></div>
 
-      <div id="incidentView" class="report" hidden></div>
-    </div>
-  </main>
+                    <h3 id="mods-rules">Mod rules</h3>
+                    <p class="mut">Warnings from your mod rules (<code id="modRulesFile">mod-rules.json</code>, edited in the Rules tab).</p>
+                    <div id="modHits"></div>
+
+                    <h3 id="mods-history">Mod changes over time</h3>
+                    <p class="mut">Mods added, removed or updated at each start, with incidents per day before and after.</p>
+                    <div id="modHistory"></div>
+
+                    <h3 id="mods-config">Config changes over time</h3>
+                    <p class="mut">Changed lines in config/, defaultconfigs/ and server.properties. Passwords, tokens and keys are hidden.</p>
+                    <div id="configHistory"></div>
+                </section>
+
+                <section id="tab-fixes" role="tabpanel" hidden>
+                    <h2>Fixes</h2>
+                    <p class="mut">What staff wrote when resolving incidents. Matching incidents show them; fixes marked "players told" also reach the players.</p>
+                    <div class="filters"><input id="fx-q" class="namebox" placeholder="Search fixes"
+                                                maxlength="60"><span id="fixCount" class="mut"></span></div>
+                    <div id="fixForm" class="report" hidden></div>
+                    <div id="fixTable"></div>
+                </section>
+
+                <section id="tab-rules" role="tabpanel" hidden>
+                    <h2>Detection rules</h2>
+                    <p class="mut">The analyzer's rules, built-in and your own (<code id="rulesFile">rules.json</code>). Changes apply to the next analysis; "Re-run analysis" on a log applies them now.</p>
+                    <div class="filters">
+                        <input id="ru-q" class="namebox" placeholder="Search rules" maxlength="60">
+                        <label>Severity <select id="ru-sev">
+                            <option value="">all</option>
+                            <option>critical</option>
+                            <option>error</option>
+                            <option>warn</option>
+                            <option>info</option>
+                        </select></label>
+                        <button id="ru-add" class="primary" hidden>Add rule</button>
+                    </div>
+                    <div id="ruleForm" class="report" hidden></div>
+                    <div id="rulesProblems"></div>
+                    <div id="rulesTable"></div>
+                    <h3>Mod rules</h3>
+                    <p class="mut">Which mods conflict, need each other or need a minimum version (<code id="modRulesName">mod-rules.json</code>). Applies right away.</p>
+                    <div class="actions">
+                        <button id="mr-add">Add a mod rule</button>
+                    </div>
+                    <div id="modRuleForm" class="report" hidden></div>
+                    <div id="modRules"></div>
+                    <h3>Ignored disconnect messages</h3>
+                    <p class="mut">Disconnects with these messages are normal and never recorded. Each pattern must match the whole message: <code>.*</code> is any text, <code>\d+</code> a number.</p>
+                    <div id="ignored"></div>
+                    <h3>Crashes no rule explains</h3>
+                    <p class="mut">Crash reports no rule explains, grouped by exception. The most common ones are good candidates for a new rule.</p>
+                    <div id="unmatched"></div>
+                    <h3>Share with other servers</h3>
+                    <p class="mut">Your rules, mod rules and fixes in one file, to share with another server. Importing shows the changes first and never overwrites without asking.</p>
+                    <div class="actions">
+                        <button id="sh-export">Download share file</button>
+                        <label class="filebtn" id="sh-import-l">Import a share file<input type="file" id="sh-file"
+                                                                                          accept=".json,application/json"></label>
+                    </div>
+                    <div id="shareResult"></div>
+                </section>
+
+                <section id="tab-bugs" role="tabpanel" hidden>
+                    <h2>Bug reports</h2>
+                    <p class="mut">Problems players reported in game, with /bugreport or the Discord form. Players get a chat message when you change the status.</p>
+                    <div class="filters">
+                        <input id="bg-q" class="namebox" placeholder="Search player, text or report ID" maxlength="60">
+                        <label>Status <select id="bg-st">
+                            <option value="open">Open (new or investigating)</option>
+                            <option value="new">New</option>
+                            <option value="investigating">Investigating</option>
+                            <option value="resolved">Resolved</option>
+                            <option value="false_positive">False positive</option>
+                            <option value="">all</option>
+                        </select></label>
+                        <label>Time <select id="bg-range">
+                            <option value="86400000">24 hours</option>
+                            <option value="604800000">7 days</option>
+                            <option value="2592000000">30 days</option>
+                            <option value="0" selected>all</option>
+                        </select></label>
+                        <button id="bg-csv">Export CSV</button>
+                    </div>
+                    <div id="bugList"></div>
+                </section>
+
+                <section id="tab-reports" role="tabpanel" hidden>
+                    <h2>Tools</h2>
+                    <h3>Maintenance mode</h3>
+                    <p class="mut">For planned downtime: while it is on, restarts, disconnects, lag and health events are not
+                        recorded as incidents. Crash reports still are. Also <code>/forensics maintenance</code> in game.</p>
+                    <div id="maintBox"></div>
+                    <h3>Exports</h3>
+                    <div class="actions">
+                        <button id="rp-events">Incidents (CSV)</button>
+                        <button id="rp-alerts">Alerts (JSON)</button>
+                    </div>
+                    <h3>Archived incidents</h3>
+                    <p class="mut">Incidents removed by the age or size limits are zipped here first. Incidents you delete yourself are not kept.</p>
+                    <div id="archive"></div>
+                    <h3>Analyze a log</h3>
+                    <p class="mut">Analyzed and thrown away; nothing is stored. To keep a log, attach it to an incident.</p>
+                    <div id="analyzeForm"></div>
+                    <div id="analyzeResult" class="report"></div>
+                </section>
+
+                <section id="tab-settings" role="tabpanel" hidden>
+                    <h2>Settings</h2>
+                    <div id="st-tabs" class="subtabs" role="tablist" aria-label="Settings sections"></div>
+                    <div id="st-bar" class="actions sticky-save">
+                        <button id="st-save" class="primary" disabled>Save changes</button>
+                        <button id="st-undo" disabled>Undo changes</button>
+                        <span id="st-dirty" class="mut"></span></div>
+                    <div id="settingsResult"></div>
+                    <div id="settings"></div>
+                </section>
+            </div>
+
+            <div id="incidentView" class="report" hidden></div>
+        </div>
+    </main>
 </div>
 <script src="/app.js"></script>
 </body>

@@ -6,28 +6,38 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.ToIntFunction;
 
 /**
  * The automatic incident severity, the same for the panel and Discord: alert severity per chunk (from the suspects
- * report), the player's incidents within 48 hours, and the analysis rank. Built once per use. No Minecraft classes.
+ * report), the player's incidents within 48 hours, and the analysis rank. Built once per use.
  */
 public final class IncidentRating {
-public static final long REPEAT_WINDOW_MS = 48L * 3600 * 1000;
-private final java.util.function.ToIntFunction<String> analysisRank;
-    private final java.util.Map<String, String> alertByChunk = new java.util.HashMap<>();
+    public static final long REPEAT_WINDOW_MS = 48L * 3600 * 1000;
+    private final ToIntFunction<String> analysisRank;
+    private final Map<String, String> alertByChunk = new HashMap<>();
     private final JsonElement suspects;
-    public JsonElement suspects() { return suspects; }
+
+    public JsonElement suspects() {
+        return suspects;
+    }
+
     private final List<IncidentView> views;
 
-    /** suspects: the suspects report (alert severities are written into it, as the panel shows them). */
-    public IncidentRating(JsonElement suspects, List<IncidentView> views, java.util.function.ToIntFunction<String> analysisRank) {
+    /**
+     * suspects: the suspects report (alert severities are written into it, as the panel shows them).
+     */
+    public IncidentRating(JsonElement suspects, List<IncidentView> views, ToIntFunction<String> analysisRank) {
         this.analysisRank = analysisRank;
         this.views = views;
         this.suspects = suspects;
         if (!(suspects instanceof JsonObject so)) return;
         String[] sev = {"low", "medium", "high", "critical"};
-        for (String kind : new String[] {"chunkPeaks", "repeatSpots"}) {
+        for (String kind : new String[]{"chunkPeaks", "repeatSpots"}) {
             boolean repeat = kind.equals("repeatSpots");
             if (!(so.get(kind) instanceof JsonArray arr)) continue;
             for (JsonElement e : arr) {
@@ -40,7 +50,8 @@ private final java.util.function.ToIntFunction<String> analysisRank;
                 p.addProperty("sev", s);   // the panel shows the same rating
                 String key = p.get("dim").getAsString() + ":" + p.get("cx").getAsInt() + ":" + p.get("cz").getAsInt();
                 String old = alertByChunk.get(key);
-                if (old == null || java.util.Arrays.asList(sev).indexOf(s) > java.util.Arrays.asList(sev).indexOf(old)) alertByChunk.put(key, s);
+                if (old == null || Arrays.asList(sev).indexOf(s) > Arrays.asList(sev).indexOf(old))
+                    alertByChunk.put(key, s);
             }
         }
     }
@@ -53,16 +64,17 @@ private final java.util.function.ToIntFunction<String> analysisRank;
         for (int i = from; i < trail.size(); i++) {
             var c = trail.get(i);
             String s = alertByChunk.get(c.dim() + ":" + c.cx() + ":" + c.cz());
-            if (s != null && java.util.Arrays.asList(order).indexOf(s) > java.util.Arrays.asList(order).indexOf(best)) best = s;
+            if (s != null && Arrays.asList(order).indexOf(s) > Arrays.asList(order).indexOf(best)) best = s;
         }
         if (v.lastDim() != null) {
             String s = alertByChunk.get(v.lastDim() + ":" + v.lastCx() + ":" + v.lastCz());
-            if (s != null && java.util.Arrays.asList(order).indexOf(s) > java.util.Arrays.asList(order).indexOf(best)) best = s;
+            if (s != null && Arrays.asList(order).indexOf(s) > Arrays.asList(order).indexOf(best)) best = s;
         }
         int same = 0;
         // incidents without a player (server crashes) are not one "player" with many incidents
         boolean hasPlayer = v.name() != null && !v.name().isEmpty();
-        if (hasPlayer) for (IncidentView o : views) if (o.playerKey().equals(v.playerKey()) && Math.abs(o.timeMs() - v.timeMs()) <= REPEAT_WINDOW_MS) same++;
+        if (hasPlayer) for (IncidentView o : views)
+            if (o.playerKey().equals(v.playerKey()) && Math.abs(o.timeMs() - v.timeMs()) <= REPEAT_WINDOW_MS) same++;
         return SeverityRater.rate(new SeverityRater.Input(v.category(), best, analysisRank.applyAsInt(v.id()), same, v.phase()));
     }
 }

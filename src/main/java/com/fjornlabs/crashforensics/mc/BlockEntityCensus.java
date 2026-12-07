@@ -15,11 +15,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Counts block entity types in the chunks around where the player last was. SERVER THREAD ONLY.
@@ -30,7 +26,8 @@ public final class BlockEntityCensus {
     private static final int MAX_TYPES = 30;
     private static final int MAX_CHUNK_ROWS = 32;
 
-    private BlockEntityCensus() {}
+    private BlockEntityCensus() {
+    }
 
     public static JsonObject run(MinecraftServer server, PlayerTrail.Snapshot snap, ForensicsConfig cfg) {
         PlayerTrail.PosSample lp = snap.positions().isEmpty() ? null : snap.positions().get(snap.positions().size() - 1);

@@ -2,218 +2,193 @@ package com.fjornlabs.crashforensics.client;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
-import java.util.LinkedHashSet;
-import java.util.Set;
-import java.util.function.Consumer;
+import java.awt.image.BufferedImage;
 
 /**
- * The window shown by the helper process after the game stopped unexpectedly: what happened, which files would be sent,
- * a preview of each, and an explicit Send / Don't send choice. Plain Swing, no Minecraft classes.
+ * The window shown by the helper process after it sent a crash report: the incident ID with a Copy button, so the
+ * player can give it to staff. Plain and flat in the panel's dark colours (Java's own look: the system look on Linux
+ * ignores colours). Plain Swing, no Minecraft classes.
  */
 public final class ReportWindow implements ReportPrompt {
-    static final Color BG = new Color(0xF3F0EA), CARD = Color.WHITE, INK = new Color(0x1E2A32), MUTED = new Color(0x667380),
-            ACCENT = new Color(0x0E7C6B), ACCENT_DARK = new Color(0x0A5F52), LINE = new Color(0xDDD8CE);
+    static final Color BG = new Color(0x161B22), FIELD = new Color(0x0D1117), INK = new Color(0xE6EDF3),
+            MUTED = new Color(0x8B949E), LINE = new Color(0x30363D), BUTTON = new Color(0x21262D),
+            BUTTON_HOVER = new Color(0x2B3139), ACCENT = new Color(0x2F81F7), ACCENT_HOVER = new Color(0x4C93F8),
+            OK = new Color(0x3FB950);
 
-    static final int WIDTH = 520;
+    private static final int PAD = 20;
+
+    /**
+     * Java's own look on every system: the system look (GTK on Linux) ignores the window's colours. Smooth fonts on.
+     * Must run before the first Swing component is made.
+     */
+    static void lookAndFeel() {
+        System.setProperty("awt.useSystemAAFontSettings", "on");
+        System.setProperty("swing.aatext", "true");
+        try {
+            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
+        } catch (Exception | LinkageError ignored) {
+        }
+        UIManager.put("Panel.background", BG);
+        UIManager.put("TextField.selectionBackground", ACCENT);
+        UIManager.put("TextField.selectionForeground", Color.WHITE);
+    }
+
+    /**
+     * Copied text on Linux only stays available while the program that copied it runs; this helper ends when the window
+     * closes. So after a copy, wait (no window) until something else is copied or 10 minutes passed.
+     */
+    private static final java.util.concurrent.CountDownLatch clipboardFree = new java.util.concurrent.CountDownLatch(1);
+    private static volatile boolean copied;
+
+    static void copy(String text) {
+        java.awt.datatransfer.StringSelection s = new java.awt.datatransfer.StringSelection(text);
+        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(s, (clip, contents) -> clipboardFree.countDown());
+        copied = true;
+    }
 
     @Override
-    public Decision ask(Request r) {
-        Decision[] out = {null};
+    public void sent(String code, String destination) {
         try {
-            SwingUtilities.invokeAndWait(() -> out[0] = show(r));
-        } catch (Exception | LinkageError e) {
-            return null;
+            SwingUtilities.invokeAndWait(() -> {
+                lookAndFeel();
+                JDialog d = new JDialog((Frame) null, "Crash report sent", true);
+                d.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+                d.setAlwaysOnTop(true);
+                d.setIconImage(icon(64));
+                JButton ok = button("OK", true);
+                ok.addActionListener(e -> d.dispose());
+                d.setContentPane(buildSent(code, destination, ok));
+                d.getRootPane().setDefaultButton(ok);
+                d.pack();
+                d.setResizable(false);
+                d.setLocationRelativeTo(null);
+                d.setVisible(true);
+            });
+        } catch (Exception | LinkageError ignored) {
         }
-        return out[0];
+        if (copied) try {
+            clipboardFree.await(10, java.util.concurrent.TimeUnit.MINUTES);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
-    private static Decision show(Request r) {
-        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception | LinkageError ignored) { }
-        Decision[] res = {new Decision(false, Set.of(), false)};   // closing the window = don't send
-        JDialog d = new JDialog((Frame) null, "Crash Forensics", true);
-        d.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        d.setAlwaysOnTop(true);
-        d.setContentPane(build(r, dec -> { res[0] = dec; d.dispose(); }));
-        d.pack();
-        d.setLocationRelativeTo(null);
-        d.setVisible(true);
-        return res[0];
-    }
-
-    /** The window content; separate from the dialog so it can be tested and painted without a screen. */
-    static JPanel build(Request r, Consumer<Decision> done) {
-        JPanel root = new JPanel(new BorderLayout(0, 14));
+    /**
+     * Title, one line on where it went, the ID with Copy, what to do with it, OK.
+     */
+    static JPanel buildSent(String code, String destination, JButton ok) {
+        JPanel root = new JPanel();
+        root.setLayout(new BoxLayout(root, BoxLayout.Y_AXIS));
         root.setBackground(BG);
-        root.setBorder(BorderFactory.createEmptyBorder(22, 26, 20, 26));
+        root.setBorder(BorderFactory.createEmptyBorder(PAD, PAD, PAD, PAD));
 
-        JPanel head = column();
-        JLabel brand = label("CRASH FORENSICS", 11, Font.BOLD, ACCENT);
-        head.add(brand);
-        head.add(Box.createVerticalStrut(6));
-        head.add(label("The game stopped unexpectedly", 21, Font.BOLD, INK));
-        head.add(Box.createVerticalStrut(8));
-        head.add(text("You can send a report to the staff of " + r.destination() + " so they can find out why. Nothing leaves your computer until you press Send.", 13, MUTED));
-        head.add(Box.createVerticalStrut(10));
-        String facts = r.player() + (r.sessionSeconds() > 0 ? "  ·  played " + duration(r.sessionSeconds()) : "") + (r.server().isEmpty() ? "" : "  ·  server " + r.server());
-        head.add(label(facts, 12, Font.PLAIN, INK));
-        root.add(head, BorderLayout.NORTH);
+        root.add(label("Your crash report was sent", 17, Font.BOLD, INK));
+        root.add(Box.createVerticalStrut(4));
+        root.add(label("The staff of " + clip(destination, 40) + " received it.", 13, Font.PLAIN, MUTED));
+        root.add(Box.createVerticalStrut(16));
+        root.add(label("Incident ID", 12, Font.PLAIN, MUTED));
+        root.add(Box.createVerticalStrut(4));
 
-        // files
-        JPanel list = new JPanel();
-        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
-        list.setBackground(CARD);
-        JCheckBox[] boxes = new JCheckBox[r.files().size()];
-        JButton[] sendRef = new JButton[1];
-        Runnable refresh = () -> {
-            boolean any = false;
-            for (JCheckBox b : boxes) any |= b.isSelected();
-            if (sendRef[0] != null) sendRef[0].setEnabled(any);
-        };
-        for (int i = 0; i < boxes.length; i++) {
-            CrashCollector.File f = r.files().get(i);
-            JPanel row = new JPanel(new BorderLayout(10, 0));
-            row.setBackground(CARD);
-            row.setBorder(BorderFactory.createEmptyBorder(9, 12, 9, 12));
-            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-            JCheckBox cb = new JCheckBox(f.name(), true);
-            cb.setOpaque(false);
-            cb.setForeground(INK);
-            cb.setFont(cb.getFont().deriveFont(Font.PLAIN, 13f));
-            cb.setFocusPainted(false);
-            cb.addActionListener(e -> refresh.run());
-            boxes[i] = cb;
-            row.add(cb, BorderLayout.CENTER);
-            JPanel right = new JPanel(new GridBagLayout());
-            right.setOpaque(false);
-            GridBagConstraints gc = new GridBagConstraints();
-            gc.insets = new Insets(0, 14, 0, 0);
-            right.add(label(size(f.text().length()), 12, Font.PLAIN, MUTED), gc);
-            right.add(link("Preview", () -> preview(root, f)), gc);
-            row.add(right, BorderLayout.EAST);
-            list.add(row);
-            if (i < boxes.length - 1) {
-                JSeparator sep = new JSeparator();
-                sep.setForeground(LINE);
-                sep.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
-                list.add(sep);
+        JPanel row = new JPanel(new BorderLayout(8, 0));
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JTextField id = new JTextField(code);
+        id.setEditable(false);
+        id.setFont(new Font(Font.MONOSPACED, Font.BOLD, 20));
+        id.setForeground(INK);
+        id.setBackground(FIELD);
+        id.setCaretColor(FIELD);
+        id.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(LINE), BorderFactory.createEmptyBorder(6, 10, 6, 10)));
+        row.add(id, BorderLayout.CENTER);
+        JButton copy = button("Copy", false);
+        copy.addActionListener(e -> {
+            try {
+                copy(code);
+                copy.setText("Copied");
+                copy.setForeground(OK);
+            } catch (RuntimeException | LinkageError ex) {
+                copy.setText("Select it");
             }
-        }
-        JScrollPane sp = new JScrollPane(list);
-        sp.setBorder(BorderFactory.createLineBorder(LINE));
-        sp.getViewport().setBackground(CARD);
-        sp.setAlignmentX(Component.LEFT_ALIGNMENT);
-        sp.setPreferredSize(new Dimension(WIDTH, Math.min(230, 12 + boxes.length * 47)));
-
-        JPanel mid = column();
-        mid.add(label("What would be sent", 12, Font.BOLD, INK));
-        mid.add(Box.createVerticalStrut(6));
-        mid.add(sp);
-        mid.add(Box.createVerticalStrut(8));
-        mid.add(text("IP addresses, user names inside file paths and access tokens were already removed. Untick anything you do not want to share, or use Preview to read a file first.", 12, MUTED));
-        root.add(mid, BorderLayout.CENTER);
-
-        // footer
-        JPanel foot = column();
-        JCheckBox always = new JCheckBox("Send future reports automatically, without asking");
-        always.setOpaque(false);
-        always.setForeground(MUTED);
-        always.setFont(always.getFont().deriveFont(Font.PLAIN, 12f));
-        always.setFocusPainted(false);
-        always.setAlignmentX(Component.LEFT_ALIGNMENT);
-        foot.add(always);
-        foot.add(Box.createVerticalStrut(12));
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        buttons.setOpaque(false);
-        buttons.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JButton no = pill("Don't send", false);
-        JButton yes = pill("Send report", true);
-        sendRef[0] = yes;
-        no.addActionListener(e -> done.accept(new Decision(false, Set.of(), false)));
-        yes.addActionListener(e -> {
-            Set<String> chosen = new LinkedHashSet<>();
-            for (int i = 0; i < boxes.length; i++) if (boxes[i].isSelected()) chosen.add(r.files().get(i).name());
-            done.accept(new Decision(true, chosen, always.isSelected()));
         });
-        buttons.add(no);
-        buttons.add(yes);
-        foot.add(buttons);
-        root.add(foot, BorderLayout.SOUTH);
-        root.setPreferredSize(new Dimension(572, root.getPreferredSize().height));
-        refresh.run();
+        row.add(copy, BorderLayout.EAST);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+        root.add(row);
+
+        root.add(Box.createVerticalStrut(14));
+        root.add(label("Give this ID to the staff, for example in a Discord ticket.", 13, Font.PLAIN, INK));
+        root.add(Box.createVerticalStrut(4));
+        root.add(label("Lost it? In game, /lastcrash shows it again.", 13, Font.PLAIN, MUTED));
+        root.add(Box.createVerticalStrut(18));
+
+        JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        foot.setOpaque(false);
+        foot.setAlignmentX(Component.LEFT_ALIGNMENT);
+        foot.add(ok);
+        foot.setMaximumSize(new Dimension(Integer.MAX_VALUE, foot.getPreferredSize().height));
+        root.add(foot);
+        root.setPreferredSize(new Dimension(420, root.getPreferredSize().height));
         return root;
     }
 
-    private static void preview(Component parent, CrashCollector.File f) {
-        JTextArea ta = new JTextArea(f.text().length() > 200_000 ? f.text().substring(f.text().length() - 200_000) : f.text());
-        ta.setEditable(false);
-        ta.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        ta.setCaretPosition(ta.getDocument().getLength());
-        JScrollPane s = new JScrollPane(ta);
-        s.setPreferredSize(new Dimension(760, 460));
-        JDialog d = new JDialog(SwingUtilities.getWindowAncestor(parent), f.name() + " (what will be sent)", Dialog.ModalityType.APPLICATION_MODAL);
-        d.setContentPane(s);
-        d.pack();
-        d.setLocationRelativeTo(parent);
-        d.setVisible(true);
+    /**
+     * The window's icon: a magnifier over a crack on a dark square.
+     */
+    // The CrashForensics logo (art/logo.svg): a heartbeat line with a red glitch, on dark blue.
+    static Image icon(int size) {
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = (Graphics2D) img.getGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        float s = size / 128f;
+        g.setColor(new Color(0x12233d));
+        g.fill(new RoundRectangle2D.Float(0, 0, size, size, 48 * s, 48 * s));
+        g.setStroke(new BasicStroke(7 * s, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(0x4cc9f0));
+        g.draw(line(s, 14, 68, 36, 68, 44, 52, 52, 84, 58, 64));
+        g.draw(line(s, 71, 60, 78, 36, 88, 96, 94, 68, 114, 68));
+        g.setColor(new Color(0xff5a5f));
+        g.draw(line(s, 58, 64, 63, 54, 66, 74, 71, 60));
+        g.dispose();
+        return img;
     }
 
-    // --- small look helpers
-    private static JPanel column() {
-        JPanel p = new JPanel();
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        p.setOpaque(false);
+    private static Path2D line(float s, float... xy) {
+        Path2D p = new Path2D.Float();
+        p.moveTo(xy[0] * s, xy[1] * s);
+        for (int i = 2; i < xy.length; i += 2) p.lineTo(xy[i] * s, xy[i + 1] * s);
         return p;
     }
 
-    private static JLabel label(String s, int size, int style, Color c) {
+    private static JLabel label(String s, float size, int style, Color c) {
         JLabel l = new JLabel(s);
-        l.setFont(l.getFont().deriveFont(style, (float) size));
+        l.setFont(l.getFont().deriveFont(style, size));
         l.setForeground(c);
         l.setAlignmentX(Component.LEFT_ALIGNMENT);
         return l;
     }
 
-    /** Wrapped paragraph, wrapped by hand with the font's own metrics (Swing's HTML wrapping proved unreliable inside BoxLayout). */
-    private static JComponent text(String s, int size, Color c) {
-        JPanel p = new JPanel();
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        p.setOpaque(false);
-        p.setAlignmentX(Component.LEFT_ALIGNMENT);
-        Font f = new JLabel().getFont().deriveFont(Font.PLAIN, (float) size);
-        FontMetrics fm = new JLabel().getFontMetrics(f);
-        StringBuilder line = new StringBuilder();
-        for (String w : s.split(" ")) {
-            if (line.length() > 0 && fm.stringWidth(line + " " + w) > WIDTH - 12) { p.add(label(line.toString(), size, Font.PLAIN, c)); line.setLength(0); }
-            if (line.length() > 0) line.append(' ');
-            line.append(w);
-        }
-        if (line.length() > 0) p.add(label(line.toString(), size, Font.PLAIN, c));
-        return p;
+    private static String clip(String s, int max) {
+        if (s == null || s.isBlank()) return "the server";
+        return s.length() <= max ? s : s.substring(0, max - 1) + "…";
     }
 
-    private static JLabel link(String s, Runnable action) {
-        JLabel l = new JLabel(s);
-        l.setFont(l.getFont().deriveFont(Font.PLAIN, 12f));
-        l.setForeground(ACCENT);
-        l.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        l.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent e) { action.run(); }
-        });
-        return l;
-    }
-
-    private static JButton pill(String s, boolean primary) {
+    /** A flat button with a 1 px border; the primary one is filled with the accent colour. */
+    private static JButton button(String s, boolean primary) {
         JButton b = new JButton(s) {
-            @Override protected void paintComponent(Graphics g) {
+            @Override
+            protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                Color fill = !isEnabled() ? new Color(0xC9D3D0) : primary ? (getModel().isRollover() ? ACCENT_DARK : ACCENT) : (getModel().isRollover() ? new Color(0xE9E4DA) : BG);
-                g2.setColor(fill);
-                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, 18, 18));
-                if (!primary) { g2.setColor(LINE); g2.draw(new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, 18, 18)); }
+                boolean over = getModel().isRollover();
+                RoundRectangle2D r = new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1, getHeight() - 1, 6, 6);
+                g2.setColor(primary ? (over ? ACCENT_HOVER : ACCENT) : (over ? BUTTON_HOVER : BUTTON));
+                g2.fill(r);
+                if (!primary) {
+                    g2.setColor(LINE);
+                    g2.draw(r);
+                }
                 g2.dispose();
                 super.paintComponent(g);
             }
@@ -224,12 +199,8 @@ public final class ReportWindow implements ReportPrompt {
         b.setOpaque(false);
         b.setRolloverEnabled(true);
         b.setForeground(primary ? Color.WHITE : INK);
-        b.setFont(b.getFont().deriveFont(Font.BOLD, 13f));
-        b.setBorder(BorderFactory.createEmptyBorder(8, 20, 8, 20));
+        b.setFont(b.getFont().deriveFont(Font.PLAIN, 13f));
+        b.setBorder(BorderFactory.createEmptyBorder(7, 16, 7, 16));
         return b;
     }
-
-    private static String size(int chars) { return chars < 1000 ? chars + " B" : chars < 1_000_000 ? (chars / 1000) + " KB" : String.format("%.1f MB", chars / 1_000_000.0); }
-
-    private static String duration(long s) { return s < 90 ? s + " seconds" : s < 5400 ? (s / 60) + " minutes" : String.format("%.1f hours", s / 3600.0); }
 }

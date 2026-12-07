@@ -1,16 +1,11 @@
 package com.fjornlabs.crashforensics.client;
 
-import java.util.List;
-import java.util.Set;
-
-/** Asks the player whether a crash report may be sent. No Minecraft classes; the real implementation is a small Swing window. */
+/**
+ * Tells the player their report was sent and its incident ID. 
+ */
 public interface ReportPrompt {
-    /** What is shown: who, how long the session ran, where the report goes, and the (already redacted) files. */
-    record Request(String player, String server, long sessionSeconds, String destination, List<CrashCollector.File> files) {}
-
-    /** send = the player pressed Send; chosen = names of the files that stay ticked; always = stop asking in the future. */
-    record Decision(boolean send, Set<String> chosen, boolean always) {}
-
-    /** Blocks until the player answers. Returns null when no window could be shown. */
-    Decision ask(Request request);
+    /**
+     * After a successful upload: tells the player their incident ID (to give staff, e.g. in a Discord ticket). Blocks until closed.
+     */
+    void sent(String code, String destination);
 }

@@ -1,13 +1,10 @@
 package com.fjornlabs.crashforensics.panel;
 
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.*;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -15,31 +12,28 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /**
- * Personal panel links, one per staff member. No Minecraft classes.
+ * Personal panel links, one per staff member.
  * A link is a long-lasting token tied to one player: it survives restarts, can expire after N days (or never),
  * and can be revoked at any time. Only SHA-256 hashes are kept, in memory and in the file.
  * Making a new link replaces the player's old one.
  */
 public final class LinkStore {
-    /** expiresMs 0 = never expires. */
-    public record Link(UUID id, String name, long createdMs, long expiresMs) {}
+    /**
+     * expiresMs 0 = never expires.
+     */
+    public record Link(UUID id, String name, long createdMs, long expiresMs) {
+    }
 
-    public record LinkInfo(UUID id, String name, long createdMs, long lastUsedMs, long expiresMs) {}
+    public record LinkInfo(UUID id, String name, long createdMs, long lastUsedMs, long expiresMs) {
+    }
 
-    private record Entry(UUID id, String name, long createdMs, long lastUsedMs, long expiresMs) {}
+    private record Entry(UUID id, String name, long createdMs, long lastUsedMs, long expiresMs) {
+    }
 
     private static final int MAX_LINKS = 200;
     private static final long PERSIST_EVERY_MS = 300_000;
@@ -53,12 +47,16 @@ public final class LinkStore {
     private boolean dirty;
 
     public LinkStore(LongSupplier clock, Path file, Consumer<String> warn) {
-        this.clock = clock; this.file = file; this.warn = warn;
+        this.clock = clock;
+        this.file = file;
+        this.warn = warn;
         this.lastPersist = clock.getAsLong();
         load();
     }
 
-    /** New link token for this player (replaces their old one). days = 0 means never expires. Shown once, never stored in clear. */
+    /**
+     * New link token for this player (replaces their old one). days = 0 means never expires. Shown once, never stored in clear.
+     */
     public synchronized String create(UUID id, String name, int days) {
         long now = clock.getAsLong();
         purge(now);
@@ -72,7 +70,9 @@ public final class LinkStore {
         return token;
     }
 
-    /** @return the link, or null if unknown or expired. A valid lookup counts as use. */
+    /**
+     * @return the link, or null if unknown or expired. A valid lookup counts as use.
+     */
     public synchronized Link lookup(String token) {
         if (token == null || token.length() < 20 || token.length() > 100) return null;
         long now = clock.getAsLong();
@@ -92,7 +92,9 @@ public final class LinkStore {
         return any;
     }
 
-    /** By player name, case-insensitive. @return how many links were removed */
+    /**
+     * By player name, case-insensitive. @return how many links were removed
+     */
     public synchronized int revokeByName(String name) {
         String n = name.toLowerCase(Locale.ROOT);
         int before = byHash.size();
@@ -105,23 +107,34 @@ public final class LinkStore {
     public synchronized List<LinkInfo> links() {
         purge(clock.getAsLong());
         List<LinkInfo> out = new ArrayList<>();
-        for (Entry e : byHash.values()) out.add(new LinkInfo(e.id(), e.name(), e.createdMs(), e.lastUsedMs(), e.expiresMs()));
+        for (Entry e : byHash.values())
+            out.add(new LinkInfo(e.id(), e.name(), e.createdMs(), e.lastUsedMs(), e.expiresMs()));
         out.sort(Comparator.comparing(LinkInfo::name, String.CASE_INSENSITIVE_ORDER));
         return out;
     }
 
-    /** Saves last-used times. Call on shutdown. */
+    /**
+     * Saves last-used times. Call on shutdown.
+     */
     public synchronized void shutdown() {
         if (dirty) persist(clock.getAsLong());
     }
 
-    public synchronized int size() { purge(clock.getAsLong()); return byHash.size(); }
+    public synchronized int size() {
+        purge(clock.getAsLong());
+        return byHash.size();
+    }
 
     // ------------------------------------------------------------------ internals
 
     private void dropOldest() {
-        String oldest = null; long t = Long.MAX_VALUE;
-        for (Map.Entry<String, Entry> e : byHash.entrySet()) if (e.getValue().lastUsedMs() < t) { t = e.getValue().lastUsedMs(); oldest = e.getKey(); }
+        String oldest = null;
+        long t = Long.MAX_VALUE;
+        for (Map.Entry<String, Entry> e : byHash.entrySet())
+            if (e.getValue().lastUsedMs() < t) {
+                t = e.getValue().lastUsedMs();
+                oldest = e.getKey();
+            }
         if (oldest != null) byHash.remove(oldest);
     }
 
@@ -129,7 +142,10 @@ public final class LinkStore {
         boolean removed = false;
         for (Iterator<Entry> it = byHash.values().iterator(); it.hasNext(); ) {
             Entry e = it.next();
-            if (e.expiresMs() > 0 && now > e.expiresMs()) { it.remove(); removed = true; }
+            if (e.expiresMs() > 0 && now > e.expiresMs()) {
+                it.remove();
+                removed = true;
+            }
         }
         if (removed) persist(now);
     }
@@ -166,9 +182,15 @@ public final class LinkStore {
             Files.createDirectories(file.toAbsolutePath().getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.writeString(tmp, new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n", StandardCharsets.UTF_8);
-            try { Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------")); } catch (UnsupportedOperationException | IOException ignored) { }
-            try { Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
-            catch (java.nio.file.AtomicMoveNotSupportedException ex) { Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING); }
+            try {
+                Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------"));
+            } catch (UnsupportedOperationException | IOException ignored) {
+            }
+            try {
+                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException ex) {
             warn.accept("could not save panel links: " + ex.getMessage());
         }

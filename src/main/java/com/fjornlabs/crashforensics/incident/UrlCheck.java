@@ -3,13 +3,18 @@ package com.fjornlabs.crashforensics.incident;
 import java.net.URI;
 import java.net.URISyntaxException;
 
-/** URL checks. A link is only ever shown or fetched after it passes. */
+/**
+ * URL checks. A link is only ever shown or fetched after it passes.
+ */
 public final class UrlCheck {
     public static final int MAX_URL = 500;
 
-    private UrlCheck() {}
+    private UrlCheck() {
+    }
 
-    /** @return the trimmed URL if it is a plain http or https link (printable ASCII, a dotted host or IP literal, no user:password), else null. Used for links the server may fetch. */
+    /**
+     * @return the trimmed URL if it is a plain http or https link (printable ASCII, a dotted host or IP literal, no user:password), else null. Used for links the server may fetch.
+     */
     public static String webUrl(String raw) {
         if (raw == null) return null;
         String u = raw.strip();
@@ -31,7 +36,9 @@ public final class UrlCheck {
         }
     }
 
-    /** @return the trimmed URL if it is a plain https link (printable ASCII, a dotted host, no user:password), else null */
+    /**
+     * @return the trimmed URL if it is a plain https link (printable ASCII, a dotted host, no user:password), else null
+     */
     public static String httpsUrl(String raw) {
         if (raw == null) return null;
         String u = raw.strip();

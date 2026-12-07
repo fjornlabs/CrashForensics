@@ -13,9 +13,10 @@ import java.util.regex.Pattern;
  * Uses indexOf instead of one big regex because the CONFIG format contains kilobytes of base64.
  */
 public final class DisconnectParser {
-    public enum Phase { PLAY, CONFIG, LOGIN }
+    public enum Phase {PLAY, CONFIG, LOGIN}
 
-    public record Disconnect(Phase phase, String name, String uuid, String reason) {}
+    public record Disconnect(Phase phase, String name, String uuid, String reason) {
+    }
 
     public static final String LOGGER_PLAY = "net.minecraft.server.network.ServerGamePacketListenerImpl";
     public static final String LOGGER_CONFIG = "net.minecraft.server.network.ServerConfigurationPacketListenerImpl";
@@ -26,7 +27,8 @@ public final class DisconnectParser {
     private static final Pattern UUID_RE =
             Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
-    private DisconnectParser() {}
+    private DisconnectParser() {
+    }
 
     public static boolean isDisconnectLogger(String logger) {
         return LOGGER_PLAY.equals(logger) || LOGGER_CONFIG.equals(logger) || LOGGER_LOGIN.equals(logger);

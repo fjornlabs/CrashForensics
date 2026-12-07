@@ -6,67 +6,106 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
+import java.time.ZoneId;
 
 /**
  * Our own crash report. Minecraft only writes crash-reports/ when the game fails in a way it can catch; a killed or frozen
  * game leaves nothing. So at startup the companion saves a small description of the session (session-info.json: Java, OS,
  * memory, JVM arguments, mod list) and, when the end was unclean, this builds a readable report from it plus the facts the
- * tracker knows (start, last heartbeat, server). No Minecraft classes. The result is redacted before it is uploaded.
+ * tracker knows (start, last heartbeat, server). The result is redacted before it is uploaded.
  */
 public final class SessionReport {
-    private SessionReport() {}
+    private SessionReport() {
+    }
 
     public static final String FILE = "session-info.json";
 
-    /** Written by the game at startup. Never throws. */
+    /**
+     * Written by the game at startup. Never throws.
+     */
     public static void writeInfo(Path stateDir, JsonObject info) {
         try {
             Files.createDirectories(stateDir);
             Path tmp = stateDir.resolve(FILE + ".tmp");
             Files.writeString(tmp, info.toString(), StandardCharsets.UTF_8);
             Files.move(tmp, stateDir.resolve(FILE), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException | RuntimeException ignored) { }
+        } catch (IOException | RuntimeException ignored) {
+        }
     }
 
-    /** Facts every JVM knows without Minecraft: Java, OS, memory, arguments. */
+    /**
+     * Sets one value in session-info.json. Returns true if it changed. Never throws.
+     */
+    public static boolean putInfo(Path stateDir, String key, String value) {
+        try {
+            Path f = stateDir.resolve(FILE);
+            if (!Files.isRegularFile(f) || Files.size(f) > 2_000_000) return false;
+            JsonObject info = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
+            if (info.has(key) && info.get(key).isJsonPrimitive() && info.get(key).getAsString().equals(value))
+                return false;
+            info.addProperty(key, value);
+            writeInfo(stateDir, info);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Facts every JVM knows without Minecraft: Java, OS, memory, arguments.
+     */
     public static JsonObject baseInfo() {
         JsonObject o = new JsonObject();
         o.addProperty("java", System.getProperty("java.version", "?") + " (" + System.getProperty("java.vendor", "?") + ")");
         o.addProperty("os", System.getProperty("os.name", "?") + " " + System.getProperty("os.version", "") + " " + System.getProperty("os.arch", ""));
         o.addProperty("maxMemoryMb", Runtime.getRuntime().maxMemory() / (1024 * 1024));
         o.addProperty("processors", Runtime.getRuntime().availableProcessors());
+        // the game's time zone: log and crash report times are local times, the server needs this to put them in order
+        try {
+            o.addProperty("timeZone", ZoneId.systemDefault().getId());
+        } catch (RuntimeException ignored) {
+        }
         JsonArray args = new JsonArray();
-        try { for (String s : java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments()) if (!s.toLowerCase().contains("token")) args.add(s); }
-        catch (RuntimeException | LinkageError ignored) { }
+        try {
+            for (String s : ManagementFactory.getRuntimeMXBean().getInputArguments())
+                if (!s.toLowerCase().contains("token")) args.add(s);
+        } catch (RuntimeException | LinkageError ignored) {
+        }
         o.add("jvmArgs", args);
         return o;
     }
 
-    /** @return the report text, or null when there is no session information to describe. */
+    /**
+     * @return the report text, or null when there is no session information to describe.
+     */
     public static String build(Path stateDir, SessionTracker.Previous prev, boolean crashFileFound, long nowMs) {
         JsonObject info = null;
         try {
             Path f = stateDir.resolve(FILE);
-            if (Files.isRegularFile(f) && Files.size(f) < 2_000_000) info = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
-        } catch (IOException | RuntimeException ignored) { }
+            if (Files.isRegularFile(f) && Files.size(f) < 2_000_000)
+                info = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (IOException | RuntimeException ignored) {
+        }
         StringBuilder sb = new StringBuilder(4096);
-        sb.append("---- Crash Forensics session report ----\n");
-        sb.append("Generated by the Crash Forensics client companion (not by Minecraft).\n\n");
+        sb.append("---- CrashForensics session report ----\n");
+        sb.append("Generated by the CrashForensics client companion (not by Minecraft).\n\n");
         sb.append("Verdict: the game ended without a clean shutdown (killed, frozen or crashed hard).\n");
         sb.append("Minecraft crash report or hs_err file found: ").append(crashFileFound ? "yes (attached separately)" : "no").append('\n');
         sb.append("Session started: ").append(prev.startMs() > 0 ? Instant.ofEpochMilli(prev.startMs()) : "unknown").append('\n');
         sb.append("Last sign of life: ").append(prev.lastAliveMs() > 0 ? Instant.ofEpochMilli(prev.lastAliveMs()) : "unknown").append(" (heartbeat every ").append(SessionTracker.HEARTBEAT_SECONDS).append(" s)\n");
-        if (prev.startMs() > 0 && prev.lastAliveMs() >= prev.startMs()) sb.append("Session length (at least): ").append((prev.lastAliveMs() - prev.startMs()) / 1000).append(" s\n");
+        if (prev.startMs() > 0 && prev.lastAliveMs() >= prev.startMs())
+            sb.append("Session length (at least): ").append((prev.lastAliveMs() - prev.startMs()) / 1000).append(" s\n");
         sb.append("Report built: ").append(Instant.ofEpochMilli(nowMs)).append('\n');
         sb.append("Server it was connected to: ").append(prev.server().isEmpty() ? "none recorded" : prev.server()).append("\n\n");
         if (info != null) {
             sb.append("-- Environment --\n");
-            for (String k : new String[] {"java", "os", "maxMemoryMb", "processors", "minecraft", "neoforge"}) {
+            for (String k : new String[]{"java", "os", "maxMemoryMb", "processors", "minecraft", "neoforge", "timeZone"}) {
                 JsonElement e = info.get(k);
                 if (e != null && e.isJsonPrimitive()) sb.append(k).append(": ").append(e.getAsString()).append('\n');
             }

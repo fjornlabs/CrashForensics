@@ -1,5 +1,4 @@
 {
-  "itemGroup.crashforensics": "Example Mod Tab",
-  "block.crashforensics.example_block": "Example Block",
-  "item.crashforensics.example_item": "Example Item"
+  "key.categories.crashforensics": "CrashForensics",
+  "key.crashforensics.bugreport": "Report a problem"
 }

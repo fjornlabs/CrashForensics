@@ -18,59 +18,55 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
- * crash-forensics/tokens.json: the shared panel token and the companion upload token in one file.
- *   { "panelToken": "...", "uploadToken": "..." }
- * A missing or weak token is replaced (the other one is kept). On first start the old panel-token.txt and
- * upload-token.txt are imported (their values are kept) and then deleted.
+ * crash-forensics/tokens.json: the shared panel token, the admin token and the companion upload token in one file.
+ * { "panelToken": "...", "adminToken": "...", "uploadToken": "..." }
+ * A missing or weak token is replaced (the others are kept), so deleting one from the file and restarting makes a new one.
+ * The admin token signs in to the panel with admin rights; it is never shown in the panel or the log.
  */
 public final class TokenFile {
-    public record Tokens(String panel, String upload) {}
+    public record Tokens(String panel, String upload, String admin) {
+    }
 
     private static final Pattern STRONG = Pattern.compile("[A-Za-z0-9_-]{32,200}");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    private TokenFile() {}
+    private TokenFile() {
+    }
 
     public static Tokens loadOrCreate(Path file, Consumer<String> log) throws IOException {
-        Path dir = file.toAbsolutePath().getParent();
-        Path legacyPanel = dir.resolve("panel-token.txt"), legacyUpload = dir.resolve("upload-token.txt");
-        String panel = null, upload = null;
-        boolean imported = false;
+        String panel = null, upload = null, admin = null;
         if (Files.isRegularFile(file)) {
             try {
                 JsonObject o = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
                 panel = get(o, "panelToken");
                 upload = get(o, "uploadToken");
+                admin = get(o, "adminToken");
             } catch (RuntimeException e) {
                 log.accept("tokens.json could not be read (" + e.getClass().getSimpleName() + "); new tokens will be created");
             }
-        } else {
-            String p = readLegacy(legacyPanel), u = readLegacy(legacyUpload);
-            if (p != null || u != null) { panel = p; upload = u; imported = true; }
         }
-        boolean changed = imported || !Files.isRegularFile(file);
-        if (panel == null) { panel = fresh(); changed = true; }
-        if (upload == null) { upload = fresh(); changed = true; }
-        if (changed) {
-            write(file, panel, upload);
-            if (imported) {
-                try { Files.deleteIfExists(legacyPanel); Files.deleteIfExists(legacyUpload); } catch (IOException ignored) { }
-                log.accept("tokens moved into tokens.json (panel-token.txt and upload-token.txt were removed)");
-            }
+        boolean changed = !Files.isRegularFile(file);
+        if (panel == null) {
+            panel = fresh();
+            changed = true;
         }
-        return new Tokens(panel, upload);
+        if (upload == null) {
+            upload = fresh();
+            changed = true;
+        }
+        if (admin == null) {
+            admin = fresh();
+            changed = true;
+        }
+        if (changed) write(file, panel, upload, admin);
+        return new Tokens(panel, upload, admin);
     }
 
     private static String get(JsonObject o, String k) {
-        try { String t = o.get(k).getAsString().strip(); return STRONG.matcher(t).matches() ? t : null; } catch (RuntimeException e) { return null; }
-    }
-
-    private static String readLegacy(Path p) {
         try {
-            if (!Files.isRegularFile(p)) return null;
-            String t = Files.readString(p, StandardCharsets.UTF_8).strip();
+            String t = o.get(k).getAsString().strip();
             return STRONG.matcher(t).matches() ? t : null;
-        } catch (IOException e) {
+        } catch (RuntimeException e) {
             return null;
         }
     }
@@ -81,15 +77,22 @@ public final class TokenFile {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
     }
 
-    private static void write(Path file, String panel, String upload) throws IOException {
+    private static void write(Path file, String panel, String upload, String admin) throws IOException {
         JsonObject o = new JsonObject();
         o.addProperty("panelToken", panel);
+        o.addProperty("adminToken", admin);
         o.addProperty("uploadToken", upload);
         Files.createDirectories(file.toAbsolutePath().getParent());
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(tmp, GSON.toJson(o) + "\n", StandardCharsets.UTF_8);
-        try { Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------")); } catch (UnsupportedOperationException | IOException ignored) { }
-        try { Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
-        catch (AtomicMoveNotSupportedException e) { Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING); }
+        try {
+            Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException | IOException ignored) {
+        }
+        try {
+            Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 }

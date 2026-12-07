@@ -1,22 +1,15 @@
 package com.fjornlabs.crashforensics.core;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Finds places and block entity types that recur across DIFFERENT players' final moments.
  * Pure Java, no Minecraft types. Output is plain evidence (counts and a relative score), never a "confidence %".
- *
+ * <p>
  * Chunks: each incident votes for the chunks around where the player last was (weight 1, 1/2, 1/3 by ring)
  * and for chunks sent shortly before the disconnect (excluding the join burst). A player counts once per chunk.
  * Controls (anonymous periodic samples) tell us which areas are simply popular, and which block entity types
@@ -35,7 +28,9 @@ public final class Correlator {
     }
 
     private record CK(String dim, int cx, int cz) {
-        String sortKey() { return dim + "|" + cx + "|" + cz; }
+        String sortKey() {
+            return dim + "|" + cx + "|" + cz;
+        }
     }
 
     private static final class Agg {
@@ -45,14 +40,21 @@ public final class Correlator {
         final Map<String, Integer> types = new HashMap<>();
         long lastSeen;
 
-        int players() { return bestByPlayer.size(); }
+        int players() {
+            return bestByPlayer.size();
+        }
 
-        double score() { return bestByPlayer.values().stream().mapToDouble(Double::doubleValue).sum(); }
+        double score() {
+            return bestByPlayer.values().stream().mapToDouble(Double::doubleValue).sum();
+        }
 
-        int maxIncidentsOnePlayer() { return incByPlayer.values().stream().mapToInt(Integer::intValue).max().orElse(0); }
+        int maxIncidentsOnePlayer() {
+            return incByPlayer.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        }
     }
 
-    private Correlator() {}
+    private Correlator() {
+    }
 
     public static JsonObject analyze(List<IncidentView> all, List<JsonObject> controls, Params p, long nowMs, int unreadable) {
         long windowMs = p.windowDays() * 86_400_000L;
@@ -84,7 +86,8 @@ public final class Correlator {
             }
             for (IncidentView.ChunkSent s : v.chunksSent()) {
                 if (s.agoMs() < 0 || s.agoMs() > p.recentWindowMs()) continue;
-                if (v.sessionMs() - s.agoMs() <= p.joinBurstMs()) continue; // join burst: the view-distance rim, not a hint
+                if (v.sessionMs() - s.agoMs() <= p.joinBurstMs())
+                    continue; // join burst: the view-distance rim, not a hint
                 ev.merge(new CK(s.dim(), s.cx(), s.cz()), 0.8 * Math.exp(-s.agoMs() / 20_000.0), Math::max);
             }
             for (Map.Entry<CK, Double> e : ev.entrySet()) {
@@ -102,7 +105,8 @@ public final class Correlator {
             for (IncidentView.CensusChunk c : v.censusChunks()) {
                 Agg a = aggs.get(new CK(v.censusDim(), c.cx(), c.cz()));
                 if (a == null) continue;
-                for (Map.Entry<String, Integer> t : c.types().entrySet()) a.types.merge(t.getKey(), t.getValue(), Math::max);
+                for (Map.Entry<String, Integer> t : c.types().entrySet())
+                    a.types.merge(t.getKey(), t.getValue(), Math::max);
             }
         }
 
@@ -126,8 +130,10 @@ public final class Correlator {
         out.add("blockEntityTypes", typeRows(inWindow, controls, p, baselineOk));
 
         JsonArray notes = new JsonArray();
-        if (chunkPlayers.size() < 3) notes.add("Fewer than 3 different players have usable trails; treat every ranking as weak.");
-        if (!baselineOk) notes.add("Only " + controls.size() + " control samples (need " + p.minControls() + "); block entity lift is not computed and popular areas cannot be flagged.");
+        if (chunkPlayers.size() < 3)
+            notes.add("Fewer than 3 different players have usable trails; treat every ranking as weak.");
+        if (!baselineOk)
+            notes.add("Only " + controls.size() + " control samples (need " + p.minControls() + "); block entity lift is not computed and popular areas cannot be flagged.");
         notes.add("Timeouts and 'other' disconnects count half as much as abrupt/exception ones: they can also be server stalls or kicks.");
         notes.add("A hit means different players' last moments overlap here. It does not prove this place caused anything; check the block entities listed and look at the area as staff.");
         out.add("notes", notes);
@@ -136,7 +142,8 @@ public final class Correlator {
 
     private static JsonArray chunkPeaks(Map<CK, Agg> aggs, List<JsonObject> controls, Params p, boolean baselineOk,
                                         boolean repeat, int playersWithTrail) {
-        record Peak(CK k, Agg a, double share, double expected, double excess) {}
+        record Peak(CK k, Agg a, double share, double expected, double excess) {
+        }
         List<Peak> peaks = new ArrayList<>();
         for (Map.Entry<CK, Agg> e : aggs.entrySet()) {
             Agg a = e.getValue();
@@ -208,7 +215,9 @@ public final class Correlator {
         return arr;
     }
 
-    /** A chunk is a peak if none of its 8 neighbours is "better" (more players, then higher score, then sort key). */
+    /**
+     * A chunk is a peak if none of its 8 neighbours is "better" (more players, then higher score, then sort key).
+     */
     private static boolean isPeak(CK k, Agg a, Map<CK, Agg> aggs) {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -252,7 +261,8 @@ public final class Correlator {
             for (String t : tj.keySet()) controlHas.merge(t, 1, Integer::sum);
         }
 
-        record Row(String type, int players, int incidents, double avg, int ctl, Double lift) {}
+        record Row(String type, int players, int incidents, double avg, int ctl, Double lift) {
+        }
         List<Row> rows = new ArrayList<>();
         int nInc = allPlayers.size();
         for (Map.Entry<String, Set<String>> e : playersByType.entrySet()) {
@@ -293,63 +303,4 @@ public final class Correlator {
         return arr;
     }
 
-    /** Plain-text version for the file manager and the /forensics command. */
-    public static String toText(JsonObject r) {
-        StringBuilder sb = new StringBuilder();
-        JsonObject s = r.getAsJsonObject("summary");
-        sb.append("CRASH FORENSICS SUSPECTS (generated ").append(r.get("generatedAt").getAsString()).append(")\n");
-        sb.append("Incidents in last ").append(s.get("windowDays").getAsInt()).append(" days: ").append(s.get("incidentsInWindow").getAsInt())
-                .append(" (").append(s.get("playersWithTrail").getAsInt()).append(" players with trails, ")
-                .append(s.get("incidentsWithoutTrail").getAsInt()).append(" without). Control samples: ")
-                .append(s.get("controlSamples").getAsInt()).append("\n\n");
-        appendChunks(sb, "AREAS WHERE DIFFERENT PLAYERS' LAST MOMENTS OVERLAP", r.getAsJsonArray("chunkPeaks"));
-        appendChunks(sb, "ONE PLAYER, SAME PLACE, 3+ INCIDENTS", r.getAsJsonArray("repeatSpots"));
-        sb.append("BLOCK ENTITY TYPES OVER-REPRESENTED NEAR DISCONNECTS\n");
-        JsonArray types = r.getAsJsonArray("blockEntityTypes");
-        if (types.isEmpty()) sb.append("  (none yet)\n");
-        int n = 0;
-        for (JsonElement e : types) {
-            JsonObject t = e.getAsJsonObject();
-            sb.append("  ").append(++n).append(". ").append(t.get("type").getAsString())
-                    .append("  players=").append(t.get("players").getAsInt())
-                    .append(" avg nearby=").append(t.get("avgCountNearby").getAsDouble());
-            if (t.has("lift")) sb.append("  lift=").append(t.get("lift").getAsDouble()).append("x (in ").append(t.get("controlSamplesWithType").getAsInt()).append(" control samples)");
-            sb.append("\n");
-        }
-        sb.append("\nNOTES\n");
-        for (JsonElement e : r.getAsJsonArray("notes")) sb.append("  - ").append(e.getAsString()).append("\n");
-        return sb.toString();
-    }
-
-    private static void appendChunks(StringBuilder sb, String title, JsonArray arr) {
-        sb.append(title).append("\n");
-        if (arr.isEmpty()) sb.append("  (none yet)\n");
-        int n = 0;
-        for (JsonElement e : arr) {
-            JsonObject j = e.getAsJsonObject();
-            sb.append("  ").append(++n).append(". ").append(j.get("dim").getAsString())
-                    .append(" chunk (").append(j.get("cx").getAsInt()).append(", ").append(j.get("cz").getAsInt()).append(")")
-                    .append("  around block ").append(j.get("blockX").getAsInt()).append(", ").append(j.get("blockZ").getAsInt())
-                    .append("  players=").append(j.get("players").getAsInt())
-                    .append(" incidents=").append(j.get("incidents").getAsInt())
-                    .append(" score=").append(j.get("score").getAsDouble());
-            if (j.has("expectedPlayers")) sb.append("  (expected by chance ~").append(j.get("expectedPlayers").getAsDouble()).append(")");
-            if (j.has("popularArea") && j.get("popularArea").getAsBoolean()) sb.append("  [POPULAR AREA: many disconnects expected here]");
-            if (j.get("plotLike").getAsBoolean()) sb.append("  [plot/sub-level storage area]");
-            sb.append("\n     players: ");
-            JsonArray names = j.getAsJsonArray("playerNames");
-            for (int i = 0; i < names.size(); i++) sb.append(i > 0 ? ", " : "").append(names.get(i).getAsString());
-            sb.append("   last: ").append(j.get("lastSeen").getAsString()).append("\n");
-            JsonArray bes = j.getAsJsonArray("blockEntitiesHere");
-            if (!bes.isEmpty()) {
-                sb.append("     block entities here: ");
-                for (int i = 0; i < bes.size(); i++) {
-                    JsonObject b = bes.get(i).getAsJsonObject();
-                    sb.append(i > 0 ? ", " : "").append(b.get("type").getAsString()).append(" x").append(b.get("count").getAsInt());
-                }
-                sb.append("\n");
-            }
-        }
-        sb.append("\n");
-    }
 }

@@ -1,8 +1,6 @@
 package com.fjornlabs.crashforensics.core;
 
-import java.util.ArrayDeque;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,7 +14,8 @@ import java.util.function.Consumer;
  */
 public final class DisconnectFeed {
     public record Pending(long wallMs, DisconnectParser.Disconnect disconnect,
-                          ReasonFilter.Category category, List<RecentLog.Entry> nearbyErrors) {}
+                          ReasonFilter.Category category, List<RecentLog.Entry> nearbyErrors) {
+    }
 
     private static final String LOGGER_CONNECTION = "net.minecraft.network.Connection";
     private static final String LOGGER_SERVER = "net.minecraft.server.MinecraftServer";
@@ -38,17 +37,55 @@ public final class DisconnectFeed {
     public final AtomicLong droppedRate = new AtomicLong();
     public final AtomicLong droppedOverflow = new AtomicLong();
 
-    /** After /forensics reload: rebuild the ignored-reason patterns from the (updated) config. */
-    public void reloadFilter(Consumer<String> warn) { filter = new ReasonFilter(cfg.ignoredReasons, warn); }
+    /**
+     * After /forensics reload: rebuild the ignored-reason patterns from the (updated) config.
+     */
+    public void reloadFilter(Consumer<String> warn) {
+        filter = new ReasonFilter(cfg.ignoredReasons, warn);
+    }
 
     public DisconnectFeed(ForensicsConfig cfg, Consumer<String> warn) {
         this.cfg = cfg;
         this.filter = new ReasonFilter(cfg.ignoredReasons, warn);
     }
 
-    public RecentLog recent() { return recent; }
+    public RecentLog recent() {
+        return recent;
+    }
 
-    /** Cheap pre-check so the appender does not format messages for unrelated loggers. */
+    /**
+     * Ignored disconnects since the start: per pattern how many, and the last 30 (message redacted, which pattern).
+     */
+    public record Ignored(long atMs, String reason, String pattern) {
+    }
+
+    private final Map<String, Long> ignoredHits = new LinkedHashMap<>();
+    private final ArrayDeque<Ignored> lastIgnored = new ArrayDeque<>();
+
+    private void noteIgnored(long atMs, String reason, String pattern) {
+        synchronized (lastIgnored) {
+            if (pattern != null && (ignoredHits.containsKey(pattern) || ignoredHits.size() < 200))
+                ignoredHits.merge(pattern, 1L, Long::sum);
+            lastIgnored.addLast(new Ignored(atMs, Redactor.clean(reason == null ? "" : reason, 200), pattern));
+            while (lastIgnored.size() > 30) lastIgnored.removeFirst();
+        }
+    }
+
+    public Map<String, Long> ignoredHits() {
+        synchronized (lastIgnored) {
+            return new LinkedHashMap<>(ignoredHits);
+        }
+    }
+
+    public List<Ignored> lastIgnored() {
+        synchronized (lastIgnored) {
+            return new ArrayList<>(lastIgnored);
+        }
+    }
+
+    /**
+     * Cheap pre-check so the appender does not format messages for unrelated loggers.
+     */
     public boolean interested(String logger) {
         return DisconnectParser.isDisconnectLogger(logger)
                 || LOGGER_CONNECTION.equals(logger)
@@ -87,6 +124,7 @@ public final class DisconnectFeed {
         }
         if (cat == ReasonFilter.Category.IGNORED) {
             ignored.incrementAndGet();
+            noteIgnored(millis, d.reason(), filter.matchingPattern(d.reason()));
             return;
         }
 
@@ -122,7 +160,9 @@ public final class DisconnectFeed {
         return true;
     }
 
-    /** Server thread: take up to max queued disconnects. */
+    /**
+     * Server thread: take up to max queued disconnects.
+     */
     public void drain(int max, List<Pending> out) {
         for (int i = 0; i < max; i++) {
             Pending p = queue.poll();

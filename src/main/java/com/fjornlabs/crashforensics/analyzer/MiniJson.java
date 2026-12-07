@@ -13,7 +13,9 @@ final class MiniJson {
     private final String s;
     private int i;
 
-    private MiniJson(String s) { this.s = s; }
+    private MiniJson(String s) {
+        this.s = s;
+    }
 
     static Object parse(String text) {
         MiniJson p = new MiniJson(text);
@@ -33,7 +35,8 @@ final class MiniJson {
     private void ws() {
         while (i < s.length()) {
             char c = s.charAt(i);
-            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') i++; else break;
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') i++;
+            else break;
         }
     }
 
@@ -44,26 +47,44 @@ final class MiniJson {
         if (c == '{') return object(depth);
         if (c == '[') return array(depth);
         if (c == '"') return string();
-        if (s.startsWith("true", i)) { i += 4; return Boolean.TRUE; }
-        if (s.startsWith("false", i)) { i += 5; return Boolean.FALSE; }
-        if (s.startsWith("null", i)) { i += 4; return null; }
+        if (s.startsWith("true", i)) {
+            i += 4;
+            return Boolean.TRUE;
+        }
+        if (s.startsWith("false", i)) {
+            i += 5;
+            return Boolean.FALSE;
+        }
+        if (s.startsWith("null", i)) {
+            i += 4;
+            return null;
+        }
         int st = i;
         while (i < s.length() && "+-0123456789.eE".indexOf(s.charAt(i)) >= 0) i++;
         if (st == i) throw err("unexpected character '" + c + "'");
-        try { return Double.valueOf(s.substring(st, i)); } catch (NumberFormatException e) { throw err("bad number"); }
+        try {
+            return Double.valueOf(s.substring(st, i));
+        } catch (NumberFormatException e) {
+            throw err("bad number");
+        }
     }
 
     private Map<String, Object> object(int depth) {
         Map<String, Object> m = new LinkedHashMap<>();
-        i++; ws();
-        if (i < s.length() && s.charAt(i) == '}') { i++; return m; }
+        i++;
+        ws();
+        if (i < s.length() && s.charAt(i) == '}') {
+            i++;
+            return m;
+        }
         while (true) {
             ws();
             if (i >= s.length() || s.charAt(i) != '"') throw err("expected a quoted key");
             String k = string();
             ws();
             if (i >= s.length() || s.charAt(i) != ':') throw err("expected ':'");
-            i++; ws();
+            i++;
+            ws();
             m.put(k, value(depth + 1));
             ws();
             if (i >= s.length()) throw err("unterminated object");
@@ -75,8 +96,12 @@ final class MiniJson {
 
     private List<Object> array(int depth) {
         List<Object> l = new ArrayList<>();
-        i++; ws();
-        if (i < s.length() && s.charAt(i) == ']') { i++; return l; }
+        i++;
+        ws();
+        if (i < s.length() && s.charAt(i) == ']') {
+            i++;
+            return l;
+        }
         while (true) {
             ws();
             l.add(value(depth + 1));
@@ -99,17 +124,37 @@ final class MiniJson {
                 if (i >= s.length()) throw err("bad escape");
                 char e = s.charAt(i++);
                 switch (e) {
-                    case 'n': b.append('\n'); break;
-                    case 't': b.append('\t'); break;
-                    case 'r': b.append('\r'); break;
-                    case 'b': b.append('\b'); break;
-                    case 'f': b.append('\f'); break;
-                    case '/': case '\\': case '"': b.append(e); break;
+                    case 'n':
+                        b.append('\n');
+                        break;
+                    case 't':
+                        b.append('\t');
+                        break;
+                    case 'r':
+                        b.append('\r');
+                        break;
+                    case 'b':
+                        b.append('\b');
+                        break;
+                    case 'f':
+                        b.append('\f');
+                        break;
+                    case '/':
+                    case '\\':
+                    case '"':
+                        b.append(e);
+                        break;
                     case 'u':
                         if (i + 4 > s.length()) throw err("bad \\u escape");
-                        try { b.append((char) Integer.parseInt(s.substring(i, i + 4), 16)); } catch (NumberFormatException x) { throw err("bad \\u escape"); }
-                        i += 4; break;
-                    default: throw err("bad escape \\" + e);
+                        try {
+                            b.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
+                        } catch (NumberFormatException x) {
+                            throw err("bad \\u escape");
+                        }
+                        i += 4;
+                        break;
+                    default:
+                        throw err("bad escape \\" + e);
                 }
             } else {
                 b.append(c);

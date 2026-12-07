@@ -19,9 +19,11 @@ public record IncidentView(String id, long timeMs, String name, String uuid, Str
                            List<ChunkSent> chunksSent, String censusDim,
                            List<CensusChunk> censusChunks, Map<String, Integer> censusTypes) {
 
-    public record ChunkSent(long agoMs, String dim, int cx, int cz) {}
+    public record ChunkSent(long agoMs, String dim, int cx, int cz) {
+    }
 
-    public record CensusChunk(int cx, int cz, Map<String, Integer> types) {}
+    public record CensusChunk(int cx, int cz, Map<String, Integer> types) {
+    }
 
     private static final int MAX_CHUNKS_SENT = 512;
     private static final int MAX_CENSUS_CHUNKS = 256;
@@ -31,7 +33,9 @@ public record IncidentView(String id, long timeMs, String name, String uuid, Str
         return uuid != null ? uuid : "name:" + name;
     }
 
-    /** Returns null if the object is not a usable schema-1 incident. */
+    /**
+     * Returns null if the object is not a usable schema-1 incident.
+     */
     public static IncidentView parse(String id, JsonObject o) {
         try {
             if (lng(o, "schema", -1) != 1) return null;
@@ -88,7 +92,8 @@ public record IncidentView(String id, long timeMs, String name, String uuid, Str
                         if (tj != null) {
                             for (Map.Entry<String, JsonElement> en : tj.entrySet()) {
                                 if (m.size() >= MAX_TYPES) break;
-                                if (en.getValue().isJsonPrimitive()) m.put(Redactor.clean(en.getKey(), 80), en.getValue().getAsInt());
+                                if (en.getValue().isJsonPrimitive())
+                                    m.put(Redactor.clean(en.getKey(), 80), en.getValue().getAsInt());
                             }
                         }
                         rows.add(new CensusChunk((int) lng(j, "cx", 0), (int) lng(j, "cz", 0), m));

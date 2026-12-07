@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -18,21 +19,19 @@ import java.util.stream.Stream;
 
 /**
  * Reads the incident.json inside each folder of crash-forensics/incidents and controls.jsonl, runs the {@link Correlator}, and writes
- * suspects.json next to them. Runs on the writer thread (never the server thread) and also
- * works stand-alone via {@link #main}.
+ * suspects.json next to them. Runs on the writer thread (never the server thread).
  */
 public final class SuspectsRunner {
     private static final int MAX_FILES = 1_000;
     private static final long MAX_FILE_BYTES = 1_048_576;
 
-    private SuspectsRunner() {}
+    private SuspectsRunner() {
+    }
 
-    /** Everything one run produced; the views and report are for building other outputs (HTML, alerts). */
-    public record Result(String text, JsonObject report, List<IncidentView> views) {}
-
-    /** @return the plain-text report */
-    public static String run(Path root, ForensicsConfig cfg, long nowMs, Consumer<String> warn) {
-        return runFull(root, cfg, nowMs, warn).text();
+    /**
+     * Everything one run produced; the views and report are for building other outputs (HTML, alerts).
+     */
+    public record Result(JsonObject report, List<IncidentView> views) {
     }
 
     public static Result runFull(Path root, ForensicsConfig cfg, long nowMs, Consumer<String> warn) {
@@ -64,15 +63,15 @@ public final class SuspectsRunner {
         }
         List<JsonObject> controls = ControlStore.readAll(root.resolve("controls.jsonl"));
         Correlator.Params params = Correlator.Params.defaults().with(cfg.suspectMinPlayers, cfg.suspectWindowDays);
-        JsonObject report = Correlator.analyze(views, controls, params, nowMs, unreadable);
-        String text = Correlator.toText(report);
+        // player bug reports are not crashes: they never count for chunk alerts
+        JsonObject report = Correlator.analyze(views.stream().filter(v -> !"report".equals(v.category())).toList(), controls, params, nowMs, unreadable);
         try {
             writeAtomic(root.resolve("suspects.json"), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(report) + "\n");
             Files.deleteIfExists(root.resolve("suspects.txt"));   // old build wrote this too; the panel replaced it
         } catch (IOException e) {
             warn.accept("could not write suspects files: " + e.getMessage());
         }
-        return new Result(text, report, views);
+        return new Result(report, views);
     }
 
     public static void writeAtomic(Path dst, String content) throws IOException {
@@ -81,18 +80,8 @@ public final class SuspectsRunner {
         Files.writeString(tmp, content, StandardCharsets.UTF_8);
         try {
             Files.move(tmp, dst, StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+        } catch (AtomicMoveNotSupportedException e) {
             Files.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING);
         }
-    }
-
-    /** Offline use: java -cp ... SuspectsRunner path/to/crash-forensics */
-    public static void main(String[] args) {
-        if (args.length != 1) {
-            System.err.println("usage: SuspectsRunner <crash-forensics folder>");
-            return;
-        }
-        ForensicsConfig cfg = ForensicsConfig.loadOrCreate(Path.of(args[0]).resolve("config.json"), System.err::println);
-        System.out.println(run(Path.of(args[0]), cfg, System.currentTimeMillis(), System.err::println));
     }
 }

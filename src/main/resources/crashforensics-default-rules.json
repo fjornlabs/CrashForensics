@@ -1,6 +1,29 @@
 {
  "rules": [
   {
+   "id": "load.incompatible-mod",
+   "severity": "critical",
+   "role": "root",
+   "scope": "line",
+   "applies": [
+    "crash-report",
+    "log"
+   ],
+   "match": "Mod (?<mod>[A-Za-z0-9_.-]+) is incompatible with (?<other>[A-Za-z0-9_.-]+)",
+   "context": 3,
+   "extract": {
+    "found": "Currently, [A-Za-z0-9_.-]+ is (?<found>\\S+)",
+    "reason": "The reason is: (?<reason>[^\\r\\n]+)"
+   },
+   "groupBy": [
+    "mod",
+    "other"
+   ],
+   "title": "${mod} refuses to run together with ${other}",
+   "explanation": "${mod} declares ${other} incompatible, so the server stopped before loading any mod. Reason given by ${mod}: ${reason}",
+   "action": "Remove ${other} (installed: ${found}) or replace it with what the reason suggests. Nothing else is broken: once only one of them is installed the server starts."
+  },
+  {
    "id": "crash.mod-loading-issue",
    "severity": "critical",
    "role": "root",
@@ -22,7 +45,7 @@
     "exception"
    ],
    "title": "Mod failed to load: ${mod} ${version}",
-   "explanation": "The game stopped during startup because '${mod}' hit an error: ${exception}",
+   "explanation": "The game stopped during startup because '${mod}' could not load: ${failure} (exception: ${exception})",
    "action": "Check that ${modfile} is the right version for this pack and that its addons match it. Report to ${issues} only after the cause below is understood."
   },
   {
@@ -68,7 +91,17 @@
    "match": "UnsupportedClassVersionError.*class file version (?<ver>[0-9.]+)",
    "title": "A mod needs a newer Java (class file version ${ver})",
    "explanation": "A jar was built for a newer Java than the one running. Class file version 65 is Java 21; 69 is Java 25.",
-   "action": "Run the game/server with a Java at least that new, or use a build of the mod for your Java."
+   "action": "Run the game/server with a Java at least that new, or use a build of the mod for your Java. The newest build of a mod is often made for a later Minecraft and a newer Java: pick the build listed for your Minecraft version."
+  },
+  {
+   "id": "mod.luckperms-capability-not-initialised",
+   "severity": "critical",
+   "role": "root",
+   "match": "at me\\.lucko\\.luckperms\\.neoforge\\.capabilities\\.UserCapabilityImpl\\.assertInitialised",
+   "groupBy": [],
+   "title": "LuckPerms bug stops players from joining (Capability has not been initialised)",
+   "explanation": "LuckPerms for NeoForge up to 5.4.140 (the build labelled for Minecraft 1.21/1.21.1) keeps each player's permission data in a NeoForge capability that is created new on every lookup, so it is never set up when the join finishes. Every join then fails and the player sees 'Invalid player data'. Nothing is wrong with the player's saved data. LuckPerms removed this code in December 2024 (issue #4048), but only in builds labelled for newer Minecraft.",
+   "action": "Replace LuckPerms with LuckPerms-NeoForge 5.4.150 (listed on Modrinth for 1.21.4). It runs on 1.21.1 with Java 21 and does not have this bug. Do not use the 5.5.x builds on 1.21.1: they need Java 25."
   },
   {
    "id": "jar.corrupt",
@@ -204,7 +237,7 @@
    "groupBy": [],
    "title": "Server is lagging (\"Can't keep up\")",
    "explanation": "Ticks took longer than 50 ms. Example: ${ms} ms behind. Lag can make players time out and look like client crashes.",
-   "action": "Use /spark profiler to find the slow mod or chunk. Timeouts near these lines are probably lag, not a client crash."
+   "action": "Look at the Lag incidents from the same time to find the slow mod or chunk. Timeouts near these lines are probably lag, not a client crash."
   },
   {
    "id": "net.timed-out",
@@ -256,7 +289,7 @@
    },
    "title": "Crash while a block entity was ${phase}",
    "explanation": "The crash happened while a block entity (${type}) at ${pos} was ${phase}. The block entity or the mod that adds it is the likely cause.",
-   "action": "Find that block entity in the world (/tp near ${pos}), remove or replace it, and check its mod for updates. On a server, record the chunk for the suspects list."
+   "action": "Find that block entity in the world (/tp near ${pos}), remove or replace it, and check its mod for updates. Crash reports like this also count toward the place alert for that chunk (Alerts tab)."
   },
   {
    "id": "crash.entity-section",
@@ -336,7 +369,7 @@
    "match": "^\"Server thread\"[^\\n]*\\n(?:\\t(?:at (?!TRANSFORMER/(?!(?:minecraft|neoforge)@))|-  )[^\\n]*\\n){0,80}?\\tat TRANSFORMER/(?!(?:minecraft|neoforge)@)(?<mod>[a-z][a-z0-9_]{1,63})@(?<version>[^/\\s]+)/(?<frame>[A-Za-z0-9_$.]{1,200})",
    "title": "The frozen server was running mod ${mod}",
    "explanation": "In the crash report's thread dump, the server thread was inside '${mod}' ${version} (${frame}) when the watchdog stopped it. That mod is the most likely reason the tick never finished.",
-   "action": "Check '${mod}' for updates or known lag issues; if it is a machine or block, find and remove the one that loops (spark profiler helps)."
+   "action": "Check '${mod}' for updates or known lag issues; if it is a machine or block, find and remove the one that loops."
   },
   {
    "id": "server.watchdog-idle",
@@ -442,7 +475,7 @@
    ],
    "title": "Chunk ${cx},${cz} failed to save",
    "explanation": "The server could not write chunk ${cx},${cz}. Data in it may be lost or rolled back on restart.",
-   "action": "Check disk space and the exception under this line; add the chunk to the suspects list review."
+   "action": "Check disk space and the exception under this line, then look at that chunk in game (it may be corrupted)."
   },
   {
    "id": "load.mod-requires-version",
@@ -658,7 +691,7 @@
    "match": "(?i)single server tick took [0-9.]+ seconds \\(should be max",
    "title": "Server froze and the watchdog stopped it",
    "explanation": "One server tick took longer than max-tick-time (server.properties), so the watchdog crashed the server on purpose. Something blocked the main thread: a heavy mod, an endless loop, a broken chunk or slow disk, or the whole process was paused by the host. (The number of seconds Minecraft prints in this message is wrong, so it is not shown here.)",
-   "action": "Look at the other findings: the server thread's stack in the crash report's thread dump shows what was running. Next time it lags, run /spark profiler."
+   "action": "Look at the other findings: the server thread's stack in the crash report's thread dump shows what was running."
   },
   {
    "id": "server.tick-loop-exception",

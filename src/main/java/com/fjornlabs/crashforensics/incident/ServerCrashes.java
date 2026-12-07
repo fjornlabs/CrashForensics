@@ -1,10 +1,7 @@
 package com.fjornlabs.crashforensics.incident;
 
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.fjornlabs.crashforensics.core.SuspectsRunner;
+import com.google.gson.*;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,14 +11,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.Deque;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,19 +28,23 @@ import java.util.zip.GZIPInputStream;
  * </ul>
  * The marker (server-session.json) is written at start, refreshed every 30 s with who is online, and deleted on a clean
  * stop. Seen crash reports are remembered in server-crashes.json. Files here are the server's own; still redacted
- * (IP addresses, home-folder names) before they are stored. Bounded. No Minecraft classes.
+ * (IP addresses, home-folder names) before they are stored. Bounded.
  */
 public final class ServerCrashes {
-    public static final String MARKER = "server-session.json", STATE = "server-crashes.json";
+    public static final String MARKER = "server-session.json", STATE = "server-crashes.json", ACTIONS = "server-actions.json";
     private static final int MAX_NEW = 5, MAX_SEEN = 500, LOG_TAIL_LINES = 400, MAX_PLAYERS = 100;
     private static final long MAX_REPORT_BYTES = 2_000_000, MAX_LOG_BYTES = 50_000_000, FIRST_RUN_DAYS = 7;
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
     private static final Pattern DESCRIPTION = Pattern.compile("^Description: ([^\\r\\n]{1,200})", Pattern.MULTILINE);
 
-    /** What the previous run's marker said, read at start before it is overwritten. Null if it stopped cleanly. */
-    public record Previous(long startMs, long lastAliveMs, List<String> players, double msptAvg) {}
+    /**
+     * What the previous run's marker said, read at start before it is overwritten. Null if it stopped cleanly.
+     */
+    public record Previous(long startMs, long lastAliveMs, List<String> players, double msptAvg, JsonObject actions) {
+    }
 
-    private ServerCrashes() {}
+    private ServerCrashes() {
+    }
 
     // ---------------------------------------------------------------- marker (written by the mod while running)
 
@@ -60,14 +54,73 @@ public final class ServerCrashes {
             if (!Files.isRegularFile(f) || Files.size(f) > 100_000) return null;
             JsonObject o = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
             List<String> players = new ArrayList<>();
-            if (o.get("players") instanceof JsonArray a) for (JsonElement e : a) if (players.size() < MAX_PLAYERS) players.add(Text.note(e.getAsString(), 32));
-            return new Previous(o.get("startMs").getAsLong(), o.get("lastAliveMs").getAsLong(), players, o.has("msptAvg") ? o.get("msptAvg").getAsDouble() : -1);
+            if (o.get("players") instanceof JsonArray a)
+                for (JsonElement e : a) if (players.size() < MAX_PLAYERS) players.add(Text.note(e.getAsString(), 32));
+            return new Previous(o.get("startMs").getAsLong(), o.get("lastAliveMs").getAsLong(), players, o.has("msptAvg") ? o.get("msptAvg").getAsDouble() : -1, readActions(root));
         } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
-    /** Writer thread. players/mspt were collected on the server thread. */
+    /**
+     * What the online players did lately, saved every few seconds while the server runs (the in-memory lists are lost when
+     * it goes down): {savedMs, players: {name: [{firstMs, wallMs, text, count}]}}. Null when missing or unreadable.
+     */
+    private static JsonObject readActions(Path root) {
+        try {
+            Path f = root.resolve(ACTIONS);
+            if (!Files.isRegularFile(f) || Files.size(f) > 8_000_000) return null;
+            return JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Writer thread: the players' recent actions (built on the server thread).
+     */
+    public static void writeActions(Path root, JsonObject actions) {
+        try {
+            SuspectsRunner.writeAtomic(root.resolve(ACTIONS), actions + "\n");
+        } catch (IOException ignored) {
+        }
+    }
+
+    /**
+     * Each player's actions in the minutes before timeMs, in the incident's format ({agoMs, count?, spanMs?, text}).
+     * Nothing when the save is older than the crash window (a save from an earlier run).
+     */
+    private static JsonObject actionsBefore(JsonObject saved, long timeMs) {
+        JsonObject out = new JsonObject();
+        if (saved == null || !(saved.get("players") instanceof JsonObject players)) return out;
+        long savedMs = saved.has("savedMs") ? saved.get("savedMs").getAsLong() : 0;
+        long keep = saved.has("keepMs") ? saved.get("keepMs").getAsLong() : 5 * 60_000L;
+        if (savedMs < timeMs - keep || savedMs > timeMs + 10 * 60_000L) return out;
+        for (var e : players.entrySet()) {
+            if (!(e.getValue() instanceof JsonArray list) || out.size() >= MAX_PLAYERS) continue;
+            JsonArray acts = new JsonArray();
+            for (JsonElement x : list) {
+                if (!(x instanceof JsonObject a) || !a.has("wallMs") || !a.has("text")) continue;
+                long wall = a.get("wallMs").getAsLong(), first = a.has("firstMs") ? a.get("firstMs").getAsLong() : wall;
+                if (wall > timeMs + 1000 || timeMs - wall > keep) continue;
+                JsonObject j = new JsonObject();
+                j.addProperty("agoMs", Math.max(0, timeMs - wall));
+                int count = a.has("count") ? a.get("count").getAsInt() : 1;
+                if (count > 1) {
+                    j.addProperty("count", count);
+                    j.addProperty("spanMs", wall - first);
+                }
+                j.addProperty("text", Text.note(a.get("text").getAsString(), 200));
+                acts.add(j);
+            }
+            if (!acts.isEmpty()) out.add(Text.note(e.getKey(), 32), acts);
+        }
+        return out;
+    }
+
+    /**
+     * Writer thread. players/mspt were collected on the server thread.
+     */
     public static void writeMarker(Path root, long startMs, long nowMs, List<String> players, double msptAvg) {
         JsonObject o = new JsonObject();
         o.addProperty("startMs", startMs);
@@ -76,22 +129,71 @@ public final class ServerCrashes {
         for (String p : players) if (a.size() < MAX_PLAYERS) a.add(p);
         o.add("players", a);
         o.addProperty("msptAvg", Math.round(msptAvg * 10) / 10.0);
-        try { com.fjornlabs.crashforensics.core.SuspectsRunner.writeAtomic(root.resolve(MARKER), o + "\n"); } catch (IOException ignored) { }
+        try {
+            SuspectsRunner.writeAtomic(root.resolve(MARKER), o + "\n");
+        } catch (IOException ignored) {
+        }
     }
 
-    /** True if this run wrote a server crash report (a crash also runs the normal shutdown, so the marker must stay). */
+    /**
+     * True if this run wrote a server crash report (a crash also runs the normal shutdown, so the marker must stay).
+     */
     public static boolean crashReportSince(Path gameDir, long sinceMs) {
         return crashReports(gameDir.resolve("crash-reports")).stream().anyMatch(p -> mtime(p) >= sinceMs);
     }
 
     public static void clearMarker(Path root) {
-        try { Files.deleteIfExists(root.resolve(MARKER)); } catch (IOException ignored) { }
+        try {
+            Files.deleteIfExists(root.resolve(MARKER));
+        } catch (IOException ignored) {
+        }
+    }
+
+    // ---------------------------------------------------------------- crash loops
+
+    /**
+     * Records how the last run ended (crashed or not, and how long it was up) in runs.json (the newest 20), and says whether
+     * the server is in a crash loop: the last 3 runs all crashed within 10 minutes of starting, all within the last hour.
+     * Reported at most once an hour. prev: the last run's marker (null = it stopped cleanly). Writer thread.
+     */
+    public static boolean recordRun(Path root, Previous prev, List<String> crashes, long nowMs) {
+        Path f = root.resolve("runs.json");
+        JsonObject state = new JsonObject();
+        try {
+            if (Files.isRegularFile(f) && Files.size(f) < 200_000) state = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (IOException | RuntimeException ignored) {
+        }
+        JsonArray runs = state.get("runs") instanceof JsonArray a ? a : new JsonArray();
+        JsonObject r = new JsonObject();
+        if (prev != null) {
+            r.addProperty("startMs", prev.startMs());
+            r.addProperty("endMs", prev.lastAliveMs());
+        } else r.addProperty("endMs", nowMs);   // stopped cleanly: start time not kept, it only ends a streak
+        r.addProperty("crashed", prev != null);
+        if (!crashes.isEmpty()) r.addProperty("incident", crashes.get(crashes.size() - 1));
+        runs.add(r);
+        while (runs.size() > 20) runs.remove(0);
+        state.add("runs", runs);
+        boolean loop = runs.size() >= 3;
+        for (int i = runs.size() - 3; loop && i < runs.size(); i++) {
+            JsonObject x = runs.get(i).getAsJsonObject();
+            long start = x.has("startMs") ? x.get("startMs").getAsLong() : 0, end = x.get("endMs").getAsLong();
+            if (!x.get("crashed").getAsBoolean() || start <= 0 || end - start > 10 * 60_000L || nowMs - start > 60 * 60_000L) loop = false;
+        }
+        long last = state.has("loopReportedMs") ? state.get("loopReportedMs").getAsLong() : 0;
+        if (loop && nowMs - last < 60 * 60_000L) loop = false;
+        if (loop) state.addProperty("loopReportedMs", nowMs);
+        try {
+            SuspectsRunner.writeAtomic(f, state + "\n");
+        } catch (IOException ignored) {
+        }
+        return loop;
     }
 
     // ---------------------------------------------------------------- the check at start
 
     /**
-     * @param prev the previous run's marker (null = it stopped cleanly or never ran with this version)
+     * @param prev         the previous run's marker (null = it stopped cleanly or never ran with this version)
      * @param uncleanStops also create an incident when there is no crash report but the last run did not stop cleanly
      * @return the ids of the incidents created. Never throws.
      */
@@ -108,7 +210,8 @@ public final class ServerCrashes {
                 String n = r.getFileName().toString();
                 if (seen.contains(n)) continue;
                 seen.add(n);
-                if (firstRun && mtime(r) < nowMs - FIRST_RUN_DAYS * 86_400_000L) continue;   // first start: no old history
+                if (firstRun && mtime(r) < nowMs - FIRST_RUN_DAYS * 86_400_000L)
+                    continue;   // first start: no old history
                 fresh.add(r);
             }
             fresh.sort(Comparator.comparingLong(ServerCrashes::mtime));
@@ -189,7 +292,10 @@ public final class ServerCrashes {
             JsonArray pl = new JsonArray();
             prev.players().forEach(pl::add);
             o.add("playersOnline", pl);
-            if (prev.lastAliveMs() >= prev.startMs()) o.addProperty("serverUptimeMs", prev.lastAliveMs() - prev.startMs());
+            if (prev.lastAliveMs() >= prev.startMs())
+                o.addProperty("serverUptimeMs", prev.lastAliveMs() - prev.startMs());
+            JsonObject acts = actionsBefore(prev.actions(), timeMs);
+            if (acts.size() > 0) o.add("playerActions", acts);
         }
         JsonArray notes = new JsonArray();
         notes.add("Recorded when the server started again" + (prev == null ? "." : "; the players listed were online at the last check (every 30 s) before it went down."));
@@ -198,7 +304,9 @@ public final class ServerCrashes {
         return id;
     }
 
-    /** The end of the server log of the run that went down: the rotated logs/*.log.gz written closest after the crash. */
+    /**
+     * The end of the server log of the run that went down: the rotated logs/*.log.gz written closest after the crash.
+     */
     private static void attachLogTail(Path gameDir, long crashMs, Previous prev, IncidentService service, String id) {
         Path logs = gameDir.resolve("logs");
         long from = prev != null ? prev.startMs() : crashMs - 60_000;
@@ -212,14 +320,21 @@ public final class ServerCrashes {
             long total = 0;
             int c;
             while ((c = in.read()) != -1 && total++ < MAX_LOG_BYTES) {
-                if (c == '\n') { tail.addLast(line.toString()); line.setLength(0); if (tail.size() > LOG_TAIL_LINES) tail.removeFirst(); }
-                else if (line.length() < 4000) line.append((char) c);
+                if (c == '\n') {
+                    tail.addLast(line.toString());
+                    line.setLength(0);
+                    if (tail.size() > LOG_TAIL_LINES) tail.removeFirst();
+                } else if (line.length() < 4000) line.append((char) c);
             }
-            if (line.length() > 0) { tail.addLast(line.toString()); if (tail.size() > LOG_TAIL_LINES) tail.removeFirst(); }
+            if (line.length() > 0) {
+                tail.addLast(line.toString());
+                if (tail.size() > LOG_TAIL_LINES) tail.removeFirst();
+            }
             if (tail.isEmpty()) return;
             String text = new String(String.join("\n", tail).getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
             service.addLogText(id, "server-log-before-crash-" + best.get().getFileName().toString().replace(".gz", ""), ClientUploads.redact(text), "server", "server log");
-        } catch (IOException | RuntimeException ignored) { }
+        } catch (IOException | RuntimeException ignored) {
+        }
     }
 
     private static void attachHsErr(Path gameDir, long fromMs, IncidentService service, String id) {
@@ -227,7 +342,8 @@ public final class ServerCrashes {
             try {
                 if (Files.size(p) > MAX_REPORT_BYTES) return;
                 service.addLogText(id, "server-" + p.getFileName(), ClientUploads.redact(Files.readString(p, StandardCharsets.UTF_8)), "server", "JVM crash file");
-            } catch (IOException | RuntimeException ignored) { }
+            } catch (IOException | RuntimeException ignored) {
+            }
         });
     }
 
@@ -238,8 +354,10 @@ public final class ServerCrashes {
         for (Path p : list(dir, "crash-*.txt")) {
             String n = p.getFileName().toString();
             try {
-                if ((n.endsWith("-server.txt") || n.endsWith("-fml.txt")) && Files.size(p) <= MAX_REPORT_BYTES) out.add(p);
-            } catch (IOException ignored) { }
+                if ((n.endsWith("-server.txt") || n.endsWith("-fml.txt")) && Files.size(p) <= MAX_REPORT_BYTES)
+                    out.add(p);
+            } catch (IOException ignored) {
+            }
         }
         return out;
     }
@@ -247,13 +365,21 @@ public final class ServerCrashes {
     private static List<Path> list(Path dir, String glob) {
         List<Path> out = new ArrayList<>();
         if (!Files.isDirectory(dir)) return out;
-        try (var ds = Files.newDirectoryStream(dir, glob)) { for (Path p : ds) { if (Files.isRegularFile(p) && out.size() < 2000) out.add(p); } }
-        catch (IOException ignored) { }
+        try (var ds = Files.newDirectoryStream(dir, glob)) {
+            for (Path p : ds) {
+                if (Files.isRegularFile(p) && out.size() < 2000) out.add(p);
+            }
+        } catch (IOException ignored) {
+        }
         return out;
     }
 
     private static long mtime(Path p) {
-        try { return Files.getLastModifiedTime(p).toMillis(); } catch (IOException e) { return 0; }
+        try {
+            return Files.getLastModifiedTime(p).toMillis();
+        } catch (IOException e) {
+            return 0;
+        }
     }
 
     private static Set<String> readSeen(Path f) {
@@ -262,7 +388,8 @@ public final class ServerCrashes {
             if (Files.isRegularFile(f) && Files.size(f) < 1_000_000
                     && JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)) instanceof JsonObject o && o.get("seen") instanceof JsonArray a)
                 for (JsonElement e : a) s.add(e.getAsString());
-        } catch (IOException | RuntimeException ignored) { }
+        } catch (IOException | RuntimeException ignored) {
+        }
         return s;
     }
 
@@ -273,6 +400,9 @@ public final class ServerCrashes {
         JsonArray a = new JsonArray();
         l.forEach(a::add);
         o.add("seen", a);
-        try { com.fjornlabs.crashforensics.core.SuspectsRunner.writeAtomic(f, o + "\n"); } catch (IOException ignored) { }
+        try {
+            SuspectsRunner.writeAtomic(f, o + "\n");
+        } catch (IOException ignored) {
+        }
     }
 }

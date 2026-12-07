@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +22,8 @@ import java.util.List;
 public final class ControlStore {
     private static final int READ_CAP = 5_000;
 
-    private ControlStore() {}
+    private ControlStore() {
+    }
 
     public static JsonObject build(long nowMs, String dim, int cx, int cz, JsonObject census) {
         JsonObject o = new JsonObject();
@@ -32,12 +34,14 @@ public final class ControlStore {
         JsonObject types = new JsonObject();
         int loaded = 0;
         if (census != null) {
-            if (census.get("chunksLoaded") != null && census.get("chunksLoaded").isJsonPrimitive()) loaded = census.get("chunksLoaded").getAsInt();
+            if (census.get("chunksLoaded") != null && census.get("chunksLoaded").isJsonPrimitive())
+                loaded = census.get("chunksLoaded").getAsInt();
             if (census.get("types") instanceof JsonArray arr) {
                 for (JsonElement e : arr) {
                     if (!e.isJsonObject()) continue;
                     JsonObject j = e.getAsJsonObject();
-                    if (j.get("type") != null && j.get("count") != null) types.addProperty(j.get("type").getAsString(), j.get("count").getAsInt());
+                    if (j.get("type") != null && j.get("count") != null)
+                        types.addProperty(j.get("type").getAsString(), j.get("count").getAsInt());
                 }
             }
         }
@@ -66,7 +70,9 @@ public final class ControlStore {
         return out;
     }
 
-    /** Appends one line; if the file then exceeds maxLines, rewrites it keeping only the newest lines. */
+    /**
+     * Appends one line; if the file then exceeds maxLines, rewrites it keeping only the newest lines.
+     */
     public static void append(Path file, JsonObject rec, int maxLines) throws IOException {
         Files.createDirectories(file.getParent());
         Files.writeString(file, rec + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
@@ -75,7 +81,7 @@ public final class ControlStore {
             List<String> keep = lines.subList(lines.size() - maxLines, lines.size());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.write(tmp, keep, StandardCharsets.UTF_8);
-            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 }
