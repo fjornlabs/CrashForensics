@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+  <!-- CrashForensics logo: a server heartbeat with a red glitch where it broke. Source for src/main/resources/crashforensics.png -->
+  <rect width="128" height="128" rx="24" fill="#12233d"/>
+  <g fill="none" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+    <polyline points="14,68 36,68 44,52 52,84 58,64" stroke="#4cc9f0"/>
+    <polyline points="71,60 78,36 88,96 94,68 114,68" stroke="#4cc9f0"/>
+    <polyline points="58,64 63,54 66,74 71,60" stroke="#ff5a5f"/>
+  </g>
+</svg>
