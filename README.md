@@ -150,6 +150,9 @@ Until an address and upload token are set in `config/crashforensics-client.json`
 - After a crash, also one in single player or on another server: the crash report, the game log (which includes the chat
   they saw), which server they were on, and the keybinds used and screens opened in the last 5 minutes.
 - After a lost connection: the log of that session.
+- To send a report even when the game is already dead, the mod starts a small helper next to the game. It is part of the
+  mod's own jar, runs with the game's Java, waits for the game to end, and sends the report if it crashed. Turn it off with
+  `useHelperProcess` in the config file; reports then go out at the next game start.
 - IP addresses, user folder names and access tokens are removed from logs before they are sent. The config file can limit
   what is sent or turn it off.
 

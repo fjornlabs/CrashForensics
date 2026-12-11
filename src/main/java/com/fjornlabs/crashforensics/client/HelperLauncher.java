@@ -10,7 +10,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Starts the Watcher as a separate java process that outlives the game.
+ * Starts the Watcher as a separate java process that outlives the game: a plain process with the game's own Java and this
+ * jar, no shell and no scripts. A few launchers end everything the game started together with it; the report then goes out
+ * at the next game start.
  */
 public final class HelperLauncher {
     private HelperLauncher() {
@@ -78,26 +80,8 @@ public final class HelperLauncher {
         boolean win = System.getProperty("os.name", "").toLowerCase().contains("win");
         try {
             Files.createDirectories(stateDir);
-            if (win) {
-                // Launchers often put the game in a job object that kills every child when the game dies. A process created
-                // through WMI belongs to the WMI service, not to the game, so it survives.
-                StringBuilder line = new StringBuilder();
-                for (String c : cmd) {
-                    if (line.length() > 0) line.append(' ');
-                    line.append('"').append(c.replace("\"", "")).append('"');
-                }
-                // The command line goes over in an environment variable, never as part of the script: PowerShell also takes
-                // curly quotes as quotes, so a folder name could otherwise end the text early or run as a command.
-                String ps = "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:CRASHFORENSICS_HELPER}";
-                ProcessBuilder w = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps);
-                w.environment().put("CRASHFORENSICS_HELPER", line.toString());
-                w.redirectErrorStream(true);
-                w.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
-                w.start();
-                return true;
-            }
             // Linux/macOS: setsid puts the helper in its own session so a launcher killing the game's process group does not take it along.
-            for (String sp : new String[]{"/usr/bin/setsid", "/bin/setsid", "/usr/local/bin/setsid"}) {
+            if (!win) for (String sp : new String[]{"/usr/bin/setsid", "/bin/setsid", "/usr/local/bin/setsid"}) {
                 if (Files.isExecutable(Path.of(sp))) {
                     cmd.add(0, sp);
                     break;
@@ -106,7 +90,7 @@ public final class HelperLauncher {
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
             pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
-            pb.redirectInput(ProcessBuilder.Redirect.from(new File(System.getProperty("os.name", "").toLowerCase().contains("win") ? "NUL" : "/dev/null")));
+            pb.redirectInput(ProcessBuilder.Redirect.from(new File(win ? "NUL" : "/dev/null")));
             pb.start();
             return true;
         } catch (IOException | RuntimeException e) {
